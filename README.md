@@ -30,6 +30,9 @@ staging/production environment — see "Open questions for the next phase" below
 - Zod schemas shared between API routes and the frontend fetch layer, a typed API client, and
   a consistent `{ error: { code, message } }` envelope on every route.
 
+See [`/docs/status.md`](./docs/status.md) for a full snapshot of what's implemented, what's
+verified working, and known issues with fixes.
+
 See `/docs/decisions.md` for the reasoning behind every non-obvious call made while building
 this, including the backup-retention conflict flagged (not silently resolved) in §7 of the
 build spec.
