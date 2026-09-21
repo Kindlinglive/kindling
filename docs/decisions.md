@@ -70,12 +70,20 @@ This is unresolved by design — it needs a product/legal decision, not an engin
   write needs to go through that key, not just the E2EE-marked fields), and still doesn't
   cover metadata that must stay queryable in plaintext (e.g. `pods.structure`).
 
-**Recommendation for Phase 2 kickoff:** ship (a) immediately (it's a dashboard setting, not
-code) and treat (b) as the real fix once encrypted content types (chat, voice notes, doodles)
-actually exist — encrypting a table that currently holds no sensitive plaintext doesn't buy
-anything yet. Do not advertise "permanently and irreversibly deleted" in product copy until
-one of these is actually configured against the production project; today's `dissolve_pod()`
-is necessary but not sufficient for that claim.
+**Decided (2026-09-21): (a), and specifically the free end of it.** `kindling-production` will
+run on Supabase's **Free tier**, which has no point-in-time-recovery at all — not "7 days
+shortened to N," but zero. That means the "zero server-side backups retained" claim holds
+today without writing any privacy-policy disclosure or touching `dissolve-pod-dialog.tsx`,
+because there's no backup window to disclose. This is a deliberate, cheap way to make the
+claim true rather than a placeholder pending future work.
+
+**This decision is conditional on staying on Free tier.** The moment `kindling-production`
+moves to Pro (for the operational-resilience reasons Pro exists — a real PITR window is
+useful insurance against an operational mistake, not just a privacy question), this section
+must be revisited: write the actual privacy-policy disclosure and update the Dissolve Pod
+dialog's copy *before* advertising the upgrade, not after. Don't let a plan-tier change
+silently reopen a promise this doc already closed. Treat (b) as before — worth building once
+encrypted content types (chat, voice notes, doodles) exist, not before.
 
 ## E2EE key management (§7)
 
@@ -231,6 +239,18 @@ credentials configured against the dev project connected this session — so OAu
 implemented but still unverified end-to-end (email/password now is, see above). Flag
 this before Phase 2 sign-off.
 
+**Checked (2026-09-21), not yet exercised for real:** neither sign-up path creates a
+`profiles` row via a database trigger — `supabase/migrations/` has no
+`handle_new_user`/`on_auth_user_created` trigger. Email/password sign-up gets a `profiles`
+row from the onboarding wizard's `StepProfile` PATCH call, which is reached because
+`/api/auth/sign-up` sends the new user to `/onboarding`. OAuth's callback
+(`app/auth/callback/route.ts`) instead redirects straight to `/dashboard`. That *should*
+still work — `/api/dashboard` 404s with no Pod yet, and the dashboard page's `useEffect`
+bounces a null result to `/onboarding` — but this fallback path has never actually run
+against a real OAuth sign-in, only been reasoned about. Verify it for real, against both
+Google and Apple, before trusting it; don't assume the self-heal holds just because the code
+reads like it should.
+
 ## Avatar URLs are long-lived signed URLs, not re-signed on read
 
 `uploadAvatar()` (`components/onboarding/step-profile.tsx`) creates a signed URL valid for one
@@ -248,6 +268,23 @@ The green "online" dot in `PartnerPresence` is always on — real presence needs
 Realtime (presence channels), which is out of scope for this phase per §2 (no chat/realtime
 features). `localTime` is real (computed server-side from each member's stored IANA timezone,
 `lib/time.ts`); only the online/away dot is a placeholder.
+
+## Dashboard presence card showed yourself, not just your partner
+
+Found by actually role-playing a couple: two isolated Playwright browser contexts signed up,
+onboarded, and joined a Couple Pod as two different people, then both dashboards were
+screenshotted. Both showed *both* names in "Your people" — Avery's own dashboard listed Avery
+and Sam, not just Sam. `app/api/dashboard/route.ts` returns every `pod_members` row for the
+Pod unfiltered (correct — Settings' "Pod members" roster at
+`app/(app)/(shell)/settings/page.tsx:106` needs that same unfiltered list, including self),
+but the Dashboard page passed it straight into `PartnerPresence` without excluding the viewer.
+Fixed client-side in `app/(app)/(shell)/dashboard/page.tsx`: fetch the viewer's own profile
+via `useProfile()` and filter `data.members` by `userId !== profile?.id` before rendering.
+Chose the client-side filter over changing the API response specifically so Settings keeps
+working unmodified. Re-verified against the same two live sessions (screenshot diff) plus the
+full `e2e/onboarding-join-dashboard.spec.ts` two-context suite. This is the same category of
+bug as the four in the section above — invisible to typecheck/lint/unit tests because none of
+them render the Dashboard as two distinct logged-in users simultaneously.
 
 ## Rate limiting fails open
 
