@@ -22,17 +22,8 @@ create table public.profiles (
 
 alter table public.profiles enable row level security;
 
-create policy "users can read own profile or a podmate's profile"
-  on public.profiles for select
-  using (
-    id = auth.uid()
-    or id in (
-      select pm2.user_id
-      from public.pod_members pm1
-      join public.pod_members pm2 on pm2.pod_id = pm1.pod_id
-      where pm1.user_id = auth.uid()
-    )
-  );
+-- The "read a podmate's profile" policy is created further down, once
+-- pod_members exists -- see the note near pod_members below.
 
 create policy "users can insert their own profile"
   on public.profiles for insert
@@ -57,9 +48,8 @@ create table public.pods (
 
 alter table public.pods enable row level security;
 
-create policy "pod members can read their pod"
-  on public.pods for select
-  using (id in (select pod_id from public.pod_members where user_id = auth.uid()));
+-- The "pod members can read their pod" policy is created further down, once
+-- pod_members exists -- see the note near pod_members below.
 
 -- No insert/update/delete policies: mutating a pod always goes through the
 -- SECURITY DEFINER functions below, which apply the actual authorization
@@ -81,6 +71,27 @@ alter table public.pod_members enable row level security;
 create policy "members can see their pod's roster"
   on public.pod_members for select
   using (pod_id in (select pod_id from public.pod_members where user_id = auth.uid()));
+
+-- Deferred from the profiles/pods sections above: both policies reference
+-- pod_members, so they have to be created after it exists -- a migration
+-- runs its statements in file order against a fresh database, and Postgres
+-- has no forward references for policies the way it does for FKs.
+
+create policy "users can read own profile or a podmate's profile"
+  on public.profiles for select
+  using (
+    id = auth.uid()
+    or id in (
+      select pm2.user_id
+      from public.pod_members pm1
+      join public.pod_members pm2 on pm2.pod_id = pm1.pod_id
+      where pm1.user_id = auth.uid()
+    )
+  );
+
+create policy "pod members can read their pod"
+  on public.pods for select
+  using (id in (select pod_id from public.pod_members where user_id = auth.uid()));
 
 -- ---------------------------------------------------------------------------
 -- pod_invites

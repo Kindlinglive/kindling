@@ -68,12 +68,16 @@ test("sign-up -> onboarding -> invite -> join -> both dashboards show each other
     await pageB.getByRole("button", { name: "Create account" }).click();
 
     // sign-up preserves `next`, landing B back on the invite, now signed in.
+    // pod_members.user_id has a foreign key to profiles.id, so the join page
+    // requires a profile before showing "Accept & join" -- fill that in first.
     await expect(pageB).toHaveURL(/\/join\//);
+    await fillProfileStep(pageB, "Sam");
+    await expect(pageB.getByRole("button", { name: "Accept & join" })).toBeVisible();
     await pageB.getByRole("button", { name: "Accept & join" }).click();
 
-    // Joining routes through onboarding (B has no profile row yet).
+    // Accepting routes through onboarding (skips straight past steps 2/3
+    // since B is already a member of a full Pod).
     await expect(pageB).toHaveURL(/\/onboarding/);
-    await fillProfileStep(pageB, "Sam");
 
     // --- Partner A: the handshake step polls and should now advance ---
     await expect(pageA.getByLabel("Anniversary date")).toBeVisible({ timeout: 10_000 });

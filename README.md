@@ -5,8 +5,11 @@ daily shared rituals. This is the Phase 0/1 foundation build: authentication, en
 relationship Pods, and the Dashboard screen — the data model and security boundaries the rest
 of the product gets built on.
 
-**Deployed URL:** not yet deployed. This build hasn't been connected to a Supabase project or
-a Vercel deployment — see "Open questions for the next phase" below.
+**Deployed URL:** not yet deployed to Vercel. The app has been connected to a real (personal
+dev) Supabase Cloud project and the full sign-up → onboarding → invite → join → dashboard path
+has been verified end-to-end against it, both manually and via `npm run test:e2e` — see
+`/docs/decisions.md`. Vercel deployment is still open, and that dev project is not a real
+staging/production environment — see "Open questions for the next phase" below.
 
 ## What's built
 
@@ -70,11 +73,11 @@ All of these run in CI on every PR — see `.github/workflows/ci.yml`.
   needs a product/legal call between shortening PITR retention (fast, disclose in privacy
   policy) and per-Pod key destruction on dissolve (stronger, real engineering, only worth it
   once encrypted content types exist).
-- **No Supabase project or Vercel deployment exists yet** for this build. `.env.local` in this
-  repo (gitignored) holds placeholder values used only so `npm run build` succeeds locally
-  without crashing on missing env vars — see `/docs/decisions.md`. Standing up real
-  local/staging/production projects and wiring CI/Vercel secrets is the first thing the next
-  phase needs before anything here is actually live.
+- **No Vercel deployment, and no staging/production Supabase project, exist yet.** Only a
+  personal dev Supabase project has been connected so far (see above). `.env.local` (gitignored)
+  holds either that project's real credentials or placeholder values, depending on the machine
+  — see `/docs/decisions.md`. Standing up real staging/production projects and wiring CI/Vercel
+  secrets is the first thing the next phase needs before anything here is live for users.
 - **OAuth is wired but unverified end-to-end** — no Google/Apple credentials have been
   configured against any Supabase project yet.
 - **Multi-device E2EE key sync doesn't exist.** The Pod private key lives only on whichever

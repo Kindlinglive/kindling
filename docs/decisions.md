@@ -4,6 +4,52 @@ Every place this build deviated from, or had to interpret, an ambiguous instruct
 Phase 0/1 build spec, plus the "your call" decisions the spec explicitly deferred to us.
 Ordered roughly by how load-bearing each one is.
 
+## Bugs only found by running against a real Supabase project
+
+A later session wired this repo up to a real (personal dev) Supabase Cloud project and ran the
+actual critical path -- sign-up, onboarding, invite, join, dashboard -- for the first time,
+plus `npm run test:e2e` for real. Three genuine bugs surfaced that no amount of
+typecheck/lint/unit-test/mock-based review had caught, because none of that exercises real
+Postgres:
+
+1. **RLS self-recursion on `pod_members`.** Its own "members can see their pod's roster" SELECT
+   policy filtered by subquerying `pod_members` again, which re-triggers the same policy
+   forever -- `infinite recursion detected in policy for relation "pod_members"` on literally
+   the first authenticated query. Fixed in `0004_fix_pod_members_rls_recursion.sql` by routing
+   the membership check through a `SECURITY DEFINER` helper function
+   (`public.is_pod_member`), which bypasses RLS internally and breaks the cycle. This also
+   transitively fixed every other policy that subqueries `pod_members` (`pods`, `pod_invites`,
+   `pod_streaks`, `pod_keys`) -- they were tripping over the same recursive policy being
+   applied to their subquery, not a separate bug each.
+2. **Migration statement ordering in `0001_init.sql`.** The `profiles` and `pods` SELECT
+   policies referenced `pod_members` before that table existed in the file -- a fresh
+   `supabase db push` fails outright (`relation "public.pod_members" does not exist`) on
+   statement 3. Fixed by moving those two policies to after `pod_members` is created (in-place
+   edit to 0001, since this was caught before it ever succeeded against any real database --
+   see the note on migration 0004 above for why that one is a forward-fix instead).
+3. **`z.string().datetime()` rejected real Postgres timestamps.** PostgREST returns
+   `timestamptz` values with a numeric UTC offset (`...+00:00`), not the `Z`-suffixed string
+   Zod's `.datetime()` validator requires by default -- every response containing a
+   `createdAt`/`joinedAt`/`expiresAt`/`dissolvedAt` field failed client-side schema validation
+   after a perfectly successful API call. Fixed with a shared `isoTimestampSchema` helper
+   (`lib/schemas/common.ts`, `datetime({ offset: true })`) used everywhere instead of the bare
+   validator.
+4. **Join-before-profile violated a foreign key.** `pod_members.user_id references
+   profiles(id)`, but a brand-new partner who followed an invite link before ever visiting
+   onboarding had no `profiles` row yet, so `accept_pod_invite()` failed with
+   `insert or update on table "pod_members" violates foreign key constraint
+   "pod_members_user_id_fkey"`. This was actually introduced earlier in this same build (the
+   sign-up `next`-param fix that routes a new partner straight to the invite instead of
+   onboarding first) -- fixed by having `/join/[token]` require the profile step
+   (`StepProfile`, reused inline) before showing "Accept & join" at all, rather than trying to
+   thread the invite token through the general onboarding flow.
+
+None of these were reachable from the mocked route-handler tests in
+`test/api-pod-isolation.test.ts` or from `npm run build`/`typecheck`/`lint` -- all of which
+stayed green throughout, because none of them execute real Postgres or a real client-server
+round trip. This is the concrete case for keeping `npm run test:e2e` and the pgTAP suite in CI
+(`.github/workflows/ci.yml`) rather than treating static checks as sufficient sign-off.
+
 ## Backup retention vs. "zero server-side backups retained" (§7)
 
 **Flagged, not silently resolved, per the spec's explicit instruction.** `dissolve_pod()`
@@ -143,32 +189,36 @@ discarding which invite the new user came from. A brand-new partner following an
 would have landed in onboarding step 2 and created their *own* Pod instead of joining the
 inviter's. Fixed by reading `next` via `useSearchParams()` (wrapped in `<Suspense>`, same fix
 `/sign-in` already had) and redirecting there instead of `/onboarding` when present; the
-"Sign in" fallback link on that page now forwards `next` too. `JoinPage`'s post-accept redirect
-was also changed from straight to `/dashboard` to `/onboarding`, since a user who joined
-before ever visiting onboarding has no `profiles` row yet — `resolveOnboardingStep` already
-handles "member of a full Pod but no profile" correctly (step 1, then straight to step 4 or
-done), so this reuses existing logic rather than adding a special case.
+"Sign in" fallback link on that page now forwards `next` too.
 
-## What wasn't run this session
+This fix's first version routed the post-accept redirect from `/dashboard` to `/onboarding` on
+the theory that `resolveOnboardingStep` would send a profile-less new joiner to step 1. That
+theory was wrong in a way only real Postgres caught — see "Join-before-profile violated a
+foreign key" above for the actual fix (the profile step now gates "Accept & join" on the join
+page itself, before the invite is ever accepted).
 
-Docker Desktop is installed on this machine, but `supabase start` needs it running Linux
-containers, and the user's Docker install is set up for Windows containers, not Linux ones —
-switching that is a real environment change they didn't want to make just for this. Local dev
-against a hosted Supabase Cloud project instead of the CLI's local stack is documented as
-option B in `/docs/setup.md` for exactly this situation. As a result, this session could not
-itself execute:
+## What was verified against a real Supabase project
 
-- `supabase/tests/rls_default_deny.sql` (needs `supabase test db` against a running stack).
-- `e2e/onboarding-join-dashboard.spec.ts` (needs a real Supabase project — local or hosted —
-  reachable at `NEXT_PUBLIC_SUPABASE_URL`; the `.env.local` in this repo during development
-  holds obviously-fake placeholder values solely so `npm run build` doesn't crash on missing
-  env vars, not real credentials).
+A later session in this build connected the app to a real (personal dev) Supabase Cloud
+project — see `/docs/setup.md` option B, chosen because the user didn't want to switch Docker
+Desktop to Linux containers just to run `supabase start` locally. Against that real project:
 
-What *was* verified locally this session: `npm run build`, `npm run typecheck`, `npm run lint`,
-and `npm run test` (19 unit/mocked-integration tests, including the new pod-isolation suite)
-all pass clean. `docs/setup.md` has the exact commands to stand up the local stack and run both
-suites for real; CI (`.github/workflows/ci.yml`) runs `supabase start` itself so the pgTAP and
-Playwright suites execute on every PR even though they didn't execute in this session.
+- `npx supabase db push` applied all four migrations cleanly.
+- `npm run test:e2e` (Playwright, real browser contexts, no mocks) passed the full critical
+  path: sign-up → onboarding → invite created → second partner signs up through the invite →
+  both dashboards render showing each other's presence card.
+- Manual sign-up/onboarding through the actual browser confirmed the marketing page, auth
+  forms, and onboarding wizard render correctly against real data.
+
+`supabase/tests/rls_default_deny.sql` (pgTAP) was **not** run this way — it needs a local
+Postgres instance (`supabase test db`), which isn't available against a hosted Cloud project.
+It still runs in CI, which spins up the local stack fresh on a Linux runner regardless of what
+any given contributor's machine supports locally.
+
+`npm run build`, `npm run typecheck`, `npm run lint`, and `npm run test` (19 unit/mocked-
+integration tests) all pass clean throughout. `docs/setup.md` has the exact commands to stand
+up either a local stack or a hosted project and run both suites; CI
+(`.github/workflows/ci.yml`) also runs `supabase start` and both suites on every PR.
 
 ## OAuth (Google, Apple)
 
@@ -177,8 +227,8 @@ rather than hand-rolled — per §6. Provider client IDs/secrets are configured 
 dashboard (Authentication → Providers), not as app env vars, since Supabase Auth is what talks
 to Google/Apple directly; `.env.example` documents this so a fresh setup doesn't go looking for
 `GOOGLE_CLIENT_SECRET` in this repo's env and come up empty. Neither provider has real
-credentials configured against any project in this session — there's no Supabase project this
-session has access to yet — so OAuth sign-in is implemented but unverified end-to-end. Flag
+credentials configured against the dev project connected this session — so OAuth sign-in is
+implemented but still unverified end-to-end (email/password now is, see above). Flag
 this before Phase 2 sign-off.
 
 ## Avatar URLs are long-lived signed URLs, not re-signed on read

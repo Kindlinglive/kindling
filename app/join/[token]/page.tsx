@@ -9,7 +9,8 @@ import { apiClient, ApiRequestError } from "@/lib/api-client";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
 import { storeLocalPodPrivateKey } from "@/lib/crypto";
-import { useAcceptInvite } from "@/lib/hooks/queries";
+import { useAcceptInvite, useProfile } from "@/lib/hooks/queries";
+import { StepProfile } from "@/components/onboarding/step-profile";
 
 const previewSchema = z.object({
   podStructure: z.string(),
@@ -25,6 +26,11 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const [isSignedIn, setIsSignedIn] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const acceptInvite = useAcceptInvite();
+  // pod_members.user_id has a foreign key to profiles.id, so a brand-new
+  // partner who followed this link before ever visiting onboarding must get
+  // a profile row before accept_pod_invite can succeed -- see
+  // /docs/decisions.md.
+  const profileQuery = useProfile();
 
   const previewQuery = useQuery({
     queryKey: ["invite-preview", token],
@@ -56,7 +62,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     }
   };
 
-  if (previewQuery.isLoading || isSignedIn === null) {
+  if (previewQuery.isLoading || isSignedIn === null || (isSignedIn && profileQuery.isLoading)) {
     return <Centered>Loading…</Centered>;
   }
 
@@ -80,11 +86,20 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
 
       {error && <p className="mt-4 text-sm text-danger">{error}</p>}
 
-      <div className="mt-6">
+      <div className="mt-6 w-full">
         {isSignedIn ? (
-          <Button onClick={onAccept} disabled={acceptInvite.isPending}>
-            {acceptInvite.isPending ? "Joining…" : "Accept & join"}
-          </Button>
+          profileQuery.data ? (
+            <Button onClick={onAccept} disabled={acceptInvite.isPending}>
+              {acceptInvite.isPending ? "Joining…" : "Accept & join"}
+            </Button>
+          ) : (
+            <div className="text-left">
+              <p className="mb-4 text-center text-sm text-muted-foreground">
+                First, tell {preview.inviterDisplayName} a bit about you.
+              </p>
+              <StepProfile onDone={() => profileQuery.refetch()} />
+            </div>
+          )
         ) : (
           <div className="flex flex-col gap-2">
             <Button asChild>

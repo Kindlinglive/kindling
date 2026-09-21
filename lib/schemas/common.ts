@@ -25,5 +25,15 @@ export function apiError(code: string, message: string) {
 export const podStructureSchema = z.enum(["couple", "trio", "custom"]);
 export type PodStructure = z.infer<typeof podStructureSchema>;
 
+/**
+ * Timestamps read straight from Postgres `timestamptz` columns (via
+ * PostgREST) come back with a numeric UTC offset, e.g.
+ * "2026-09-21T10:15:23.123456+00:00" -- not the "Z"-suffixed, exactly
+ * millisecond-precision string Zod's `.datetime()` expects by default.
+ * `offset: true` accepts that shape; use this everywhere a schema field is
+ * a raw DB timestamp instead of repeating the option at every call site.
+ */
+export const isoTimestampSchema = z.string().datetime({ offset: true });
+
 export const themePreferenceSchema = z.enum(["light", "dark", "system"]);
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;

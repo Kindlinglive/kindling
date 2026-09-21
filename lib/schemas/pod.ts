@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { podStructureSchema } from "./common";
+import { podStructureSchema, isoTimestampSchema } from "./common";
 
 export const podSchema = z.object({
   id: z.string().uuid(),
   structure: podStructureSchema,
   anniversaryDate: z.string().date().nullable(),
-  createdAt: z.string().datetime(),
-  dissolvedAt: z.string().datetime().nullable(),
+  createdAt: isoTimestampSchema,
+  dissolvedAt: isoTimestampSchema.nullable(),
 });
 export type Pod = z.infer<typeof podSchema>;
 
@@ -17,7 +17,7 @@ export const podMemberSchema = z.object({
   pronouns: z.string().nullable(),
   timezone: z.string(),
   localTime: z.string(), // computed server-side, e.g. "9:42 PM"
-  joinedAt: z.string().datetime(),
+  joinedAt: isoTimestampSchema,
 });
 export type PodMember = z.infer<typeof podMemberSchema>;
 
@@ -52,7 +52,7 @@ export type CreateInviteInput = z.infer<typeof createInviteSchema>;
 
 export const createInviteResponseSchema = z.object({
   token: z.string().uuid(),
-  expiresAt: z.string().datetime(),
+  expiresAt: isoTimestampSchema,
   joinUrl: z.string(),
 });
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { themePreferenceSchema } from "./common";
+import { themePreferenceSchema, isoTimestampSchema } from "./common";
 
 export const profileSchema = z.object({
   id: z.string().uuid(),
@@ -8,7 +8,7 @@ export const profileSchema = z.object({
   pronouns: z.string().max(40).nullable(),
   timezone: z.string().min(1), // IANA timezone, e.g. "America/Chicago"
   themePreference: themePreferenceSchema,
-  createdAt: z.string().datetime(),
+  createdAt: isoTimestampSchema,
 });
 export type Profile = z.infer<typeof profileSchema>;
 
