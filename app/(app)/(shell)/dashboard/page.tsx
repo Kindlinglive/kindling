@@ -2,13 +2,14 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useDashboard } from "@/lib/hooks/queries";
+import { useDashboard, useProfile } from "@/lib/hooks/queries";
 import { PartnerPresence } from "@/components/dashboard/partner-presence";
 import { StreakCard } from "@/components/dashboard/streak-card";
 
 export default function DashboardPage() {
   const router = useRouter();
   const { data, isLoading, isError } = useDashboard();
+  const { data: profile } = useProfile();
 
   useEffect(() => {
     if (!isLoading && data === null) router.replace("/onboarding");
@@ -18,11 +19,15 @@ export default function DashboardPage() {
   if (isError) return <p className="text-danger">Couldn&apos;t load your dashboard.</p>;
   if (!data) return null;
 
+  // "Your people" is who you're connected to -- exclude yourself, so a Couple
+  // Pod shows your one partner instead of mirroring your own presence back.
+  const partners = data.members.filter((m) => m.userId !== profile?.id);
+
   return (
     <div className="flex flex-col gap-4">
       <h1 className="font-serif text-2xl font-semibold text-fg">Welcome back</h1>
       <StreakCard streak={data.streak} />
-      <PartnerPresence partners={data.members} />
+      <PartnerPresence partners={partners} />
     </div>
   );
 }
