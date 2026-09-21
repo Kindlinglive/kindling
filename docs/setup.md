@@ -3,8 +3,15 @@
 ## Prerequisites
 
 - Node.js 20+ and npm
-- [Docker](https://www.docker.com/) (Docker Desktop on macOS/Windows), running, for the local
-  Supabase stack
+- Either:
+  - [Docker](https://www.docker.com/) running **Linux containers** (Docker Desktop's default
+    on macOS; on Windows this means the WSL2 backend), for the local Supabase stack — see
+    option A below; or
+  - A free [Supabase Cloud](https://supabase.com/dashboard) project — see option B. This is
+    the path if you don't want Docker running Linux containers on your machine (e.g. Docker
+    Desktop set to Windows containers). It's a real hosted Postgres project, just used as your
+    personal dev database instead of a shared one — keep it separate from staging/production
+    (§8).
 - The [Supabase CLI](https://supabase.com/docs/guides/cli) — no global install needed, every
   command below is written as `npx supabase ...`
 
@@ -14,7 +21,9 @@
 npm install
 ```
 
-## 2. Start the local Supabase stack
+## 2. Get a Supabase project running
+
+### Option A: local stack (Docker, Linux containers)
 
 ```bash
 npx supabase start
@@ -31,34 +40,55 @@ returns an active session immediately instead of requiring a confirmation-link c
 what both `npm run test:e2e` and manual local testing expect. Don't flip this on for local dev
 without also updating the Playwright spec and the sign-up flow's assumptions.
 
-## 3. Apply migrations
+Then apply migrations:
 
 ```bash
 npx supabase db reset
 ```
 
 This runs every file in `supabase/migrations/` in order against the local database (and re-runs
-them from scratch — safe locally, never run this against staging/production). Use
-`npx supabase migration new <name>` to scaffold a new migration file; never hand-edit the
-database directly, per the "no hand-edited DB" rule in the build spec.
+them from scratch — safe locally, never run this against staging/production).
 
-## 4. Configure environment variables
+### Option B: hosted Supabase Cloud project (no Docker)
+
+1. Create a free project at [supabase.com/dashboard](https://supabase.com/dashboard) — treat
+   this as your personal dev project, not shared with anyone else's local setup.
+2. Disable email confirmations for it (Authentication → Providers → Email → "Confirm email"
+   off), matching what local dev expects (see option A's note above) — otherwise sign-up won't
+   return an active session immediately and both manual testing and `npm run test:e2e` will
+   hang waiting for a confirmation click that never comes.
+3. Link the CLI to it and push migrations:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>   # from the dashboard URL
+   npx supabase db push
+   ```
+4. `supabase test db` (the pgTAP RLS suite) needs a local Postgres to run pgTAP against, so it
+   isn't available under this option — CI still runs it (on a Linux runner, via the local
+   stack). Everything else (`dev`, `test`, `test:e2e`, `build`) works the same either way.
+
+Either way, use `npx supabase migration new <name>` to scaffold new migrations — never
+hand-edit the database directly, per the "no hand-edited DB" rule in the build spec.
+
+## 3. Configure environment variables
 
 ```bash
 cp .env.example .env.local
 ```
 
-Fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the `supabase start`
-output (or `npx supabase status` if you started it earlier and lost the output). Leave
+Fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` — from the
+`supabase start` output (option A; or `npx supabase status` if you started it earlier and lost
+the output), or from your hosted project's Project Settings → API page (option B). Leave
 `SUPABASE_SERVICE_ROLE_KEY` and the OAuth lines unset for local dev — nothing in this repo's
 request-handling code reads the service role key, and OAuth isn't needed to exercise
 email/password sign-up locally.
 
-To test Google/Apple OAuth locally, configure the provider's client ID/secret in
-`npx supabase status`'s Studio URL (Authentication → Providers) — not as an env var here; see
-`/docs/decisions.md`.
+To test Google/Apple OAuth locally, configure the provider's client ID/secret in your project's
+Studio (option A: `npx supabase status`'s Studio URL; option B: the dashboard), under
+Authentication → Providers — not as an env var here; see `/docs/decisions.md`.
 
-## 5. Run the app
+## 4. Run the app
 
 ```bash
 npm run dev
@@ -66,29 +96,29 @@ npm run dev
 
 <http://localhost:3000>.
 
-## 6. Run the checks
+## 5. Run the checks
 
 ```bash
 npm run typecheck
 npm run lint
 npm run test         # unit + mocked route-handler tests (vitest)
-npx supabase test db # RLS/pgTAP suite -- needs the local stack running (step 2)
-npm run test:e2e     # Playwright smoke test -- needs the local stack + real env vars (step 4)
+npx supabase test db # RLS/pgTAP suite -- option A (local stack) only, see above
+npm run test:e2e     # Playwright smoke test -- needs step 3's env vars, either option
 ```
 
 `npm run build` also needs `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` set to
 *some* syntactically valid values (even placeholders) because a few client components
 construct a Supabase client at module scope, which Next.js evaluates while prerendering static
-pages — see `/docs/decisions.md`. For an actual working app you need the real local-stack
-values from step 4; a build with placeholder values will succeed but nothing that touches
-Supabase will function at runtime.
+pages — see `/docs/decisions.md`. For an actual working app you need the real values from
+step 3; a build with placeholder values will succeed but nothing that touches Supabase will
+function at runtime.
 
 ## Separate environments (§8)
 
-Local dev uses the `supabase start` stack above (project ref never leaves your machine).
-Staging and production should each be their own Supabase Cloud project (Project Settings shows
-each project's own URL/anon key) — never point a local checkout or a PR preview deploy at the
+Whichever option you used above is your personal local dev project. Staging and production
+should each be their own separate Supabase Cloud project (Project Settings shows each
+project's own URL/anon key) — never point a local checkout or a PR preview deploy at the
 production project's credentials. Set `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY`
 per-environment in Vercel's project settings (Preview vs. Production), and keep CI's Supabase
-project (used to run `supabase start` fresh on every run, see `.github/workflows/ci.yml`)
-separate from both.
+project (a fresh local stack started inside the Linux runner on every run, see
+`.github/workflows/ci.yml`) separate from all of them.

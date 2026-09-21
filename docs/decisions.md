@@ -151,10 +151,12 @@ done), so this reuses existing logic rather than adding a special case.
 
 ## What wasn't run this session
 
-Docker Desktop is installed on this machine but its daemon wasn't running, and starting it
-plus `supabase start` (Postgres + GoTrue + Storage + Realtime + Studio, ~10 containers) is a
-slow, resource-heavy action this session didn't take without checking with the user first.
-As a result, this session could not itself execute:
+Docker Desktop is installed on this machine, but `supabase start` needs it running Linux
+containers, and the user's Docker install is set up for Windows containers, not Linux ones —
+switching that is a real environment change they didn't want to make just for this. Local dev
+against a hosted Supabase Cloud project instead of the CLI's local stack is documented as
+option B in `/docs/setup.md` for exactly this situation. As a result, this session could not
+itself execute:
 
 - `supabase/tests/rls_default_deny.sql` (needs `supabase test db` against a running stack).
 - `e2e/onboarding-join-dashboard.spec.ts` (needs a real Supabase project — local or hosted —
