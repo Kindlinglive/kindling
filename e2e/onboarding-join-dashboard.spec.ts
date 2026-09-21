@@ -1,0 +1,94 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/**
+ * Critical-path smoke test (§4.3, §9): sign-up -> onboarding -> one partner
+ * generates an invite link -> the other joins via it -> both land on a
+ * Dashboard showing each other's presence card. Two browser contexts
+ * simulate the two partners so this exercises the real cross-user Pod
+ * handshake, not just one account's happy path.
+ *
+ * Requires a Supabase project reachable at NEXT_PUBLIC_SUPABASE_URL with
+ * email confirmations disabled (the local `supabase start` stack has this
+ * by default -- see supabase/config.toml and /docs/setup.md). Not run as
+ * part of `npm run test`; run explicitly with `npm run test:e2e` against a
+ * running local Supabase stack.
+ */
+
+function uniqueEmail(label: string) {
+  return `kindling-e2e-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+}
+
+async function signUp(page: Page, email: string, password: string) {
+  await page.goto("/sign-up");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+}
+
+async function fillProfileStep(page: Page, displayName: string) {
+  await expect(page.getByText("Tell us about you")).toBeVisible();
+  await page.getByLabel("Display name").fill(displayName);
+  await page.getByRole("button", { name: "Continue" }).click();
+}
+
+test("sign-up -> onboarding -> invite -> join -> both dashboards show each other", async ({ browser }) => {
+  const password = "correct horse battery staple";
+
+  const contextA = await browser.newContext();
+  const contextB = await browser.newContext();
+  const pageA = await contextA.newPage();
+  const pageB = await contextB.newPage();
+
+  try {
+    // --- Partner A: sign up, create profile, create a Couple Pod ---
+    const emailA = uniqueEmail("a");
+    await signUp(pageA, emailA, password);
+    await expect(pageA).toHaveURL(/\/onboarding/);
+    await fillProfileStep(pageA, "Avery");
+
+    await expect(pageA.getByText("What's your shape?")).toBeVisible();
+    await pageA.getByRole("button", { name: "Couple" }).click();
+    await pageA.getByRole("button", { name: "Continue" }).click();
+
+    // --- Handshake: wait for the invite link to render, extract it ---
+    await expect(pageA.getByText("Invite your partner")).toBeVisible();
+    const joinUrlLocator = pageA.locator("p.font-mono");
+    await expect(joinUrlLocator).toBeVisible({ timeout: 10_000 });
+    const joinUrlText = await joinUrlLocator.innerText();
+    expect(joinUrlText).toContain("/join/");
+
+    // --- Partner B: follow the invite link, create an account through it ---
+    const emailB = uniqueEmail("b");
+    await pageB.goto(joinUrlText);
+    await expect(pageB.getByRole("link", { name: "Create an account to join" })).toBeVisible();
+    await pageB.getByRole("link", { name: "Create an account to join" }).click();
+    await expect(pageB).toHaveURL(/\/sign-up\?next=/);
+    await pageB.getByLabel("Email").fill(emailB);
+    await pageB.getByLabel("Password").fill(password);
+    await pageB.getByRole("button", { name: "Create account" }).click();
+
+    // sign-up preserves `next`, landing B back on the invite, now signed in.
+    await expect(pageB).toHaveURL(/\/join\//);
+    await pageB.getByRole("button", { name: "Accept & join" }).click();
+
+    // Joining routes through onboarding (B has no profile row yet).
+    await expect(pageB).toHaveURL(/\/onboarding/);
+    await fillProfileStep(pageB, "Sam");
+
+    // --- Partner A: the handshake step polls and should now advance ---
+    await expect(pageA.getByLabel("Anniversary date")).toBeVisible({ timeout: 10_000 });
+    await pageA.getByLabel("Anniversary date").fill("2020-06-15");
+    await pageA.getByRole("button", { name: "Go to Dashboard" }).click();
+    await expect(pageA).toHaveURL(/\/dashboard/);
+
+    // --- Partner B: resumes onboarding, lands on the same Dashboard ---
+    await expect(pageB).toHaveURL(/\/dashboard/, { timeout: 10_000 });
+
+    // --- Both dashboards show each other's presence card ---
+    await expect(pageA.getByText("Sam")).toBeVisible();
+    await expect(pageB.getByText("Avery")).toBeVisible();
+  } finally {
+    await contextA.close();
+    await contextB.close();
+  }
+});
