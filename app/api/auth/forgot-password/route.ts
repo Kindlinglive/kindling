@@ -23,7 +23,9 @@ export async function POST(request: NextRequest) {
   // Always report success even if the email doesn't exist, to avoid leaking
   // account existence.
   await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${request.nextUrl.origin}/reset-password`,
+    // Via /auth/callback so the reset code is exchanged for a session before
+    // /reset-password calls updateUser(); landing there directly has no session.
+    redirectTo: `${request.nextUrl.origin}/auth/callback?next=/reset-password`,
   });
 
   return NextResponse.json({ ok: true });

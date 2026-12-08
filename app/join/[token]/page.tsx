@@ -30,7 +30,10 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   // partner who followed this link before ever visiting onboarding must get
   // a profile row before accept_pod_invite can succeed -- see
   // /docs/decisions.md.
-  const profileQuery = useProfile();
+  // Only once we know they're signed in: an anonymous invitee's 401 would
+  // otherwise trigger the global redirect to /sign-in and lose the invite.
+  // Found running the e2e suite against hosted staging (2026-12-08).
+  const profileQuery = useProfile({ enabled: isSignedIn === true });
 
   const previewQuery = useQuery({
     queryKey: ["invite-preview", token],

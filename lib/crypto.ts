@@ -18,6 +18,12 @@ import sodium from "libsodium-wrappers";
  * were present for pod creation/joining -- there is no multi-device key
  * sync yet. That's a deliberate scope cut for this phase; see
  * /docs/decisions.md.
+ *
+ * When encrypted media ships (voice notes, doodles in pod-media/{pod_id}/):
+ * do NOT reuse the avatar pattern in components/onboarding/step-profile.tsx
+ * (a 1-year signed URL stored in the row). Store the storage path, re-sign
+ * on read with a short expiry, and delete the pod-media/{pod_id}/ prefix on
+ * dissolve -- dissolve_pod() currently deletes only database rows.
  */
 
 let ready: Promise<void> | null = null;

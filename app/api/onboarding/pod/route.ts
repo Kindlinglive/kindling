@@ -16,8 +16,8 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return validationFailed(parsed.error.message);
 
   const { data, error } = await supabase.rpc("create_pod", {
+    // p_anniversary_date defaults to null in SQL; it's set in onboarding step 4.
     p_structure: parsed.data.structure,
-    p_anniversary_date: null,
   });
 
   if (error) return pgErrorToResponse(error);

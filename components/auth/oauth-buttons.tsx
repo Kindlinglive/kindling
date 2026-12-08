@@ -2,14 +2,19 @@
 
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/safe-next";
 
-export function OAuthButtons() {
+/** `next` (e.g. an invite's /join/[token]) is carried through the provider round trip. */
+export function OAuthButtons({ next }: { next?: string | null }) {
   const supabase = createClient();
 
   const signInWith = async (provider: "google" | "apple") => {
+    const target = safeNextPath(next, "/dashboard");
     await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(target)}`,
+      },
     });
   };
 

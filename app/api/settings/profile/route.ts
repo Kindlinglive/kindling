@@ -6,6 +6,7 @@ import {
   internalError,
 } from "@/lib/api/route-helpers";
 import { updateProfileSchema, type Profile } from "@/lib/schemas/profile";
+import { themePreferenceSchema } from "@/lib/schemas/common";
 import type { Database } from "@/lib/supabase/database.types";
 
 type ProfileUpsert = Database["public"]["Tables"]["profiles"]["Insert"];
@@ -16,7 +17,7 @@ function toProfile(row: {
   avatar_url: string | null;
   pronouns: string | null;
   timezone: string;
-  theme_preference: "light" | "dark" | "system";
+  theme_preference: string; // text + CHECK constraint; validated below
   created_at: string;
 }): Profile {
   return {
@@ -25,7 +26,7 @@ function toProfile(row: {
     avatarUrl: row.avatar_url,
     pronouns: row.pronouns,
     timezone: row.timezone,
-    themePreference: row.theme_preference,
+    themePreference: themePreferenceSchema.parse(row.theme_preference),
     createdAt: row.created_at,
   };
 }

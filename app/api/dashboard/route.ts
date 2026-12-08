@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, notFound, unauthenticated, internalError } from "@/lib/api/route-helpers";
 import { computeLocalTime } from "@/lib/time";
 import type { DashboardResponse } from "@/lib/schemas/pod";
+import { podStructureSchema } from "@/lib/schemas/common";
 
 export async function GET() {
   const { user, supabase } = await requireUser();
@@ -39,7 +40,8 @@ export async function GET() {
   const response: DashboardResponse = {
     pod: {
       id: pod.id,
-      structure: pod.structure,
+      // Column is text + CHECK constraint, so generated types say `string`.
+      structure: podStructureSchema.parse(pod.structure),
       anniversaryDate: pod.anniversary_date,
       createdAt: pod.created_at,
       dissolvedAt: pod.dissolved_at,

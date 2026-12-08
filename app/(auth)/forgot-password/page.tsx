@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiClient, ApiRequestError } from "@/lib/api-client";
 import { authResponseSchema } from "@/lib/schemas/auth";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const hydrated = useHydrated();
   const [submitted, setSubmitted] = useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -58,7 +60,7 @@ export default function ForgotPasswordPage() {
           />
         </div>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || !hydrated}>
           {submitting ? "Sending…" : "Send reset link"}
         </Button>
       </form>

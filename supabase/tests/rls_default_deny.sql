@@ -27,7 +27,7 @@ select is(
     where schemaname = 'public'
       and tablename in ('profiles','pods','pod_members','pod_invites','pod_streaks','pod_keys')
   ),
-  6,
+  6::bigint,
   'all Pod-scoped tables have at least one RLS policy'
 );
 

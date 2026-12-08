@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { apiClient, ApiRequestError } from "@/lib/api-client";
 import { signUpResponseSchema } from "@/lib/schemas/auth";
+import { safeNextPath } from "@/lib/safe-next";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export default function SignUpPage() {
   return (
@@ -24,11 +26,13 @@ function SignUpForm() {
   // Preserves an invite link's `next=/join/[token]` through sign-up so a
   // brand-new partner lands back on the invite instead of onboarding their
   // own Pod -- see /docs/decisions.md.
-  const next = searchParams.get("next");
+  const rawNext = searchParams.get("next");
+  const next = rawNext ? safeNextPath(rawNext, "/onboarding") : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const hydrated = useHydrated();
   const [submitted, setSubmitted] = useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -39,13 +43,15 @@ function SignUpForm() {
       const result = await apiClient.post("/api/auth/sign-up", signUpResponseSchema, {
         email,
         password,
+        next: next ?? undefined,
       });
       if (result.sessionCreated) {
         // Email confirmations are off in this environment (local dev / tests) --
         // the user is already signed in, so skip straight to onboarding (or
         // back to the invite they signed up from, via `next`).
+        // No router.refresh() here: it re-requests this auth page, which the
+        // middleware redirects for signed-in users, racing the push below.
         router.push(next ?? "/onboarding");
-        router.refresh();
         return;
       }
       setSubmitted(true);
@@ -101,7 +107,7 @@ function SignUpForm() {
           />
         </div>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || !hydrated}>
           {submitting ? "Creating account…" : "Create account"}
         </Button>
       </form>
@@ -112,7 +118,7 @@ function SignUpForm() {
         <div className="h-px flex-1 bg-border" />
       </div>
 
-      <OAuthButtons />
+      <OAuthButtons next={next ?? "/onboarding"} />
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Already have an account?{" "}

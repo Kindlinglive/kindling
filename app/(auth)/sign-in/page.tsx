@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { OAuthButtons } from "@/components/auth/oauth-buttons";
 import { apiClient, ApiRequestError } from "@/lib/api-client";
 import { authResponseSchema } from "@/lib/schemas/auth";
+import { safeNextPath } from "@/lib/safe-next";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export default function SignInPage() {
   return (
@@ -23,8 +25,13 @@ function SignInForm() {
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const next = safeNextPath(searchParams.get("next"), "/dashboard");
+  // Set by /auth/callback when a code exchange fails (expired or reused link).
+  const [error, setError] = useState<string | null>(
+    searchParams.get("error") ? "That sign-in link has expired or was already used. Try again." : null
+  );
   const [submitting, setSubmitting] = useState(false);
+  const hydrated = useHydrated();
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,8 +39,9 @@ function SignInForm() {
     setSubmitting(true);
     try {
       await apiClient.post("/api/auth/sign-in", authResponseSchema, { email, password });
-      router.push(searchParams.get("next") ?? "/dashboard");
-      router.refresh();
+      // No router.refresh() here: it re-requests this auth page, which the
+      // middleware redirects for signed-in users, racing the push below.
+      router.push(next);
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : "Something went wrong.");
     } finally {
@@ -73,7 +81,7 @@ function SignInForm() {
           />
         </div>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || !hydrated}>
           {submitting ? "Signing in…" : "Sign in"}
         </Button>
       </form>
@@ -84,7 +92,7 @@ function SignInForm() {
         <div className="h-px flex-1 bg-border" />
       </div>
 
-      <OAuthButtons />
+      <OAuthButtons next={next} />
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New to Kindling?{" "}

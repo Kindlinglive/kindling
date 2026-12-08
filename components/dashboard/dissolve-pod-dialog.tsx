@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Dialog,
@@ -44,6 +45,15 @@ export function DissolvePodDialog({ podId }: { podId: string }) {
           you. Type <span className="font-mono font-semibold text-fg">{CONFIRMATION_PHRASE}</span> to
           confirm.
         </DialogDescription>
+        {/* Must match the "When you dissolve a Pod" section of app/(marketing)/privacy/page.tsx
+            and "Backup retention" in /docs/decisions.md. */}
+        <p className="mt-2 text-sm text-muted-foreground">
+          We keep no backups we could restore it from. Our hosts&apos; own short-lived logs and
+          recovery copies expire on their schedule.{" "}
+          <Link href="/privacy" className="underline">
+            Details
+          </Link>
+        </p>
 
         <Input
           className="mt-4"

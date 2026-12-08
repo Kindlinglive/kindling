@@ -20,7 +20,8 @@ function QueryProvider({ children }: { children: React.ReactNode }) {
           onError: (error) => {
             if (error instanceof ApiRequestError) {
               if (error.code === "unauthenticated") {
-                router.push("/sign-in");
+                const here = window.location.pathname + window.location.search;
+                router.push(`/sign-in?next=${encodeURIComponent(here)}`);
                 return;
               }
               push(error.message, error.status >= 500 ? "danger" : "default");

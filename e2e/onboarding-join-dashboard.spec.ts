@@ -14,6 +14,15 @@ import { test, expect, type Page } from "@playwright/test";
  * running local Supabase stack.
  */
 
+/**
+ * Match on pathname only. A regex on the full URL also matches query strings,
+ * e.g. /\/join\// passes on "/sign-up?next=/join/..." -- which hid a real
+ * invite-dropping bug until this ran against hosted staging.
+ */
+function onPath(prefix: string) {
+  return (url: URL) => url.pathname.startsWith(prefix);
+}
+
 function uniqueEmail(label: string) {
   return `kindling-e2e-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
 }
@@ -31,7 +40,7 @@ async function fillProfileStep(page: Page, displayName: string) {
   await page.getByRole("button", { name: "Continue" }).click();
 }
 
-test("sign-up -> onboarding -> invite -> join -> both dashboards show each other", async ({ browser }) => {
+test("sign-up -> onboarding -> invite -> join -> dashboards -> settings -> dissolve", async ({ browser }) => {
   const password = "correct horse battery staple";
 
   const contextA = await browser.newContext();
@@ -43,7 +52,7 @@ test("sign-up -> onboarding -> invite -> join -> both dashboards show each other
     // --- Partner A: sign up, create profile, create a Couple Pod ---
     const emailA = uniqueEmail("a");
     await signUp(pageA, emailA, password);
-    await expect(pageA).toHaveURL(/\/onboarding/);
+    await expect(pageA).toHaveURL(onPath("/onboarding"));
     await fillProfileStep(pageA, "Avery");
 
     await expect(pageA.getByText("What's your shape?")).toBeVisible();
@@ -62,7 +71,7 @@ test("sign-up -> onboarding -> invite -> join -> both dashboards show each other
     await pageB.goto(joinUrlText);
     await expect(pageB.getByRole("link", { name: "Create an account to join" })).toBeVisible();
     await pageB.getByRole("link", { name: "Create an account to join" }).click();
-    await expect(pageB).toHaveURL(/\/sign-up\?next=/);
+    await expect(pageB).toHaveURL((url) => url.pathname === "/sign-up" && url.searchParams.has("next"));
     await pageB.getByLabel("Email").fill(emailB);
     await pageB.getByLabel("Password").fill(password);
     await pageB.getByRole("button", { name: "Create account" }).click();
@@ -70,27 +79,47 @@ test("sign-up -> onboarding -> invite -> join -> both dashboards show each other
     // sign-up preserves `next`, landing B back on the invite, now signed in.
     // pod_members.user_id has a foreign key to profiles.id, so the join page
     // requires a profile before showing "Accept & join" -- fill that in first.
-    await expect(pageB).toHaveURL(/\/join\//);
+    await expect(pageB).toHaveURL(onPath("/join/"));
     await fillProfileStep(pageB, "Sam");
     await expect(pageB.getByRole("button", { name: "Accept & join" })).toBeVisible();
     await pageB.getByRole("button", { name: "Accept & join" }).click();
 
     // Accepting routes through onboarding (skips straight past steps 2/3
     // since B is already a member of a full Pod).
-    await expect(pageB).toHaveURL(/\/onboarding/);
+    await expect(pageB).toHaveURL(onPath("/onboarding"));
 
     // --- Partner A: the handshake step polls and should now advance ---
     await expect(pageA.getByLabel("Anniversary date")).toBeVisible({ timeout: 10_000 });
     await pageA.getByLabel("Anniversary date").fill("2020-06-15");
     await pageA.getByRole("button", { name: "Go to Dashboard" }).click();
-    await expect(pageA).toHaveURL(/\/dashboard/);
+    await expect(pageA).toHaveURL(onPath("/dashboard"));
 
     // --- Partner B: resumes onboarding, lands on the same Dashboard ---
-    await expect(pageB).toHaveURL(/\/dashboard/, { timeout: 10_000 });
+    await expect(pageB).toHaveURL(onPath("/dashboard"), { timeout: 10_000 });
 
     // --- Both dashboards show each other's presence card ---
     await expect(pageA.getByText("Sam")).toBeVisible();
     await expect(pageB.getByText("Avery")).toBeVisible();
+
+    // --- Settings: roster shows both members, then A dissolves the Pod ---
+    await pageA.goto("/settings");
+    // The "Pod members" roster lists every member, including the viewer.
+    await expect(pageA.getByText("Pod members")).toBeVisible();
+    await expect(pageA.getByRole("listitem").filter({ hasText: /^Avery$/ })).toBeVisible();
+    await expect(pageA.getByRole("listitem").filter({ hasText: /^Sam$/ })).toBeVisible();
+
+    await pageA.getByRole("button", { name: "Dissolve Pod" }).click();
+    const dialog = pageA.getByRole("dialog");
+    await expect(dialog.getByText("We keep no backups we could restore it from.")).toBeVisible();
+    const confirm = dialog.getByRole("button", { name: "Permanently dissolve this Pod" });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByPlaceholder("DISSOLVE OUR POD").fill("DISSOLVE OUR POD");
+    await confirm.click();
+    await expect(pageA).toHaveURL((url) => url.pathname === "/");
+
+    // --- B's Pod is gone too: the Dashboard bounces them back to onboarding ---
+    await pageB.goto("/dashboard");
+    await expect(pageB).toHaveURL(onPath("/onboarding"), { timeout: 10_000 });
   } finally {
     await contextA.close();
     await contextB.close();

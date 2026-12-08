@@ -111,6 +111,12 @@ async function uploadAvatar(file: File): Promise<string> {
   // Bucket is private (§3, §7): store a long-lived signed URL rather than a
   // public one. Production should re-sign on read instead of relying on a
   // single long-lived URL -- see /docs/decisions.md.
+  //
+  // DO NOT COPY THIS PATTERN for pod-media or any E2EE content type (chat
+  // attachments, voice notes, doodles). A 1-year signed URL is a bearer
+  // credential: anyone holding it can fetch the object without auth until it
+  // expires, and it outlives a Pod dissolve. For those, store only the storage
+  // path and mint a short-lived signed URL per read. See also lib/crypto.ts.
   const { data, error: signError } = await supabase.storage
     .from("avatars")
     .createSignedUrl(path, 60 * 60 * 24 * 365);

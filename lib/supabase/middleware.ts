@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { safeNextPath } from "@/lib/safe-next";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PROTECTED_PREFIXES = ["/dashboard", "/settings", "/onboarding", "/explore", "/chat"];
@@ -46,7 +47,10 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && isAuthPage) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    // Honor `next` (e.g. an invite's /join/[token]) so a just-signed-up
+    // partner isn't dropped on /dashboard and loses the invite.
+    const next = safeNextPath(request.nextUrl.searchParams.get("next"), "/dashboard");
+    return NextResponse.redirect(new URL(next, request.url));
   }
 
   return response;

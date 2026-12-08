@@ -15,10 +15,16 @@ import {
 import { profileSchema, updateProfileSchema, type UpdateProfileInput } from "@/lib/schemas/profile";
 import { z } from "zod";
 
-export function useProfile() {
+/**
+ * Pass `enabled: false` on pages that anonymous visitors can see (e.g.
+ * /join/[token]): a 401 here trips the global "unauthenticated -> /sign-in"
+ * handler in components/providers.tsx and bounces them off the page.
+ */
+export function useProfile({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["profile"],
     queryFn: () => apiClient.get("/api/settings/profile", profileSchema.nullable()),
+    enabled,
   });
 }
 

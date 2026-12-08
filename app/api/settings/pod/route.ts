@@ -29,7 +29,9 @@ export async function PATCH(request: NextRequest) {
 
   const { data, error } = await supabase.rpc("update_pod", {
     p_pod_id: membership.pod_id,
-    p_anniversary_date: parsed.data.anniversaryDate ?? null,
+    // null clears the anniversary. `supabase gen types` can't express nullable
+    // function args (it types every arg as non-null), hence the cast.
+    p_anniversary_date: (parsed.data.anniversaryDate ?? null) as unknown as string,
   });
 
   if (error) return pgErrorToResponse(error);
