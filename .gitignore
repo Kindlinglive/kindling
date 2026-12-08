@@ -49,3 +49,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /blob-report/
+
+# Vercel CLI project link (.env* is already covered above, with !.env.example)
+.vercel

@@ -50,6 +50,94 @@ stayed green throughout, because none of them execute real Postgres or a real cl
 round trip. This is the concrete case for keeping `npm run test:e2e` and the pgTAP suite in CI
 (`.github/workflows/ci.yml`) rather than treating static checks as sufficient sign-off.
 
+## Bugs only found by running against hosted staging (2026-12-08)
+
+The hardening pass ran the Playwright suite against the real Vercel staging deployment. That
+meant real network latency, serverless cold starts, and JavaScript arriving over the internet.
+It found six more bugs that local runs (fast localhost, warm server) had passed over. Four of
+them would have hit real users:
+
+1. **Anonymous invitees were bounced off their invite.** `/join/[token]` fetched the viewer's
+   profile unconditionally. For a signed-out invitee that returns 401, and the global React
+   Query error handler (`components/providers.tsx`) then called `router.push("/sign-in")`,
+   about a second after the page loaded, dropping the invite. Locally the test clicked "Create
+   an account to join" before the retry finished. Fixed: `useProfile({ enabled })`, enabled on
+   the join page only once the client knows the visitor is signed in. The global handler now
+   also keeps the current path as `?next=`.
+2. **`router.push(next)` + `router.refresh()` raced after sign-up and sign-in.** The refresh
+   re-requests the auth page, which the middleware redirects to `/dashboard` for signed-in
+   users. On staging the refresh often won, so a new partner landed on `/dashboard` and lost
+   the invite. Fixed both ways: the refresh is gone (pushing to a dynamic route already fetches
+   fresh server data), and the middleware's signed-in-on-auth-page redirect now honors a
+   sanitized `?next=`.
+3. **A submit before hydration silently dropped `?next=`.** A click before React hydrates falls
+   through to a native GET form submit, which reloads `/sign-up` and replaces the query string.
+   The inputs have no `name`, so no credentials ever leaked into the URL, but the invite was
+   lost. Fixed: auth-form submit buttons stay disabled until `useHydrated()` (`lib/use-hydrated.ts`)
+   is true.
+4. **Emailed auth links landed nowhere useful.** `signUp()` set no `emailRedirectTo`, so with
+   confirmations on the link went to the Site URL with a `?code=` nothing exchanged. The
+   password-reset link went straight to `/reset-password`, which also never exchanged its code.
+   Now every emailed or OAuth link goes through `/auth/callback?next=…`, which exchanges the
+   code, handles failure (redirecting to `/sign-in?error=…`, which shows a message), and
+   forwards to `next`.
+5. **Open redirect via `?next=`.** `/sign-in?next=https://evil.example` was passed straight to
+   `router.push`. All `next` handling (pages, middleware, callback, sign-up's
+   `emailRedirectTo`, OAuth buttons) now goes through `safeNextPath()` (`lib/safe-next.ts`,
+   unit-tested in `test/safe-next.test.ts`). It accepts only same-origin relative paths,
+   rejecting `//host`, `/\host`, and encoded variants.
+6. **The test itself had been hiding #1–#3.** Every `toHaveURL(/\/join\//)`-style regex also
+   matched query strings, so the "B is back on the invite" check passed while B was still on
+   `/sign-up?next=/join/…`. The assertions now compare `url.pathname`.
+
+Plus one in the pgTAP suite. See "pgTAP suite had never passed" below.
+
+## pgTAP suite had never passed (found 2026-12-08)
+
+`supabase/tests/rls_default_deny.sql` test 2 compared `count(...)` (`bigint`) with a bare `6`
+(`integer`). pgTAP's `is(anyelement, anyelement)` needs both sides to be the same type, so the
+file errored with `function is(bigint, integer, unknown) does not exist` before reporting any
+result. CI runs this exact file, so **CI's `supabase-and-e2e` job cannot have been green**.
+Every earlier doc line saying the suite "runs in CI" was an unchecked assumption. Fixed with
+`6::bigint` (test 3 already cast its `0::bigint`). Verified against real staging Postgres in a
+rolled-back transaction: 3/3 pass, a deliberately wrong copy fails with "1 test failed of 3",
+and the rollback leaves no pgTAP extension or scratch table behind. An actual green CI run is
+still to be confirmed: no authenticated `gh` access this session (see status.md).
+
+## Hosting and environment choices (2026-12-08)
+
+- **Staging is Vercel's Preview target, deployed from the CLI and aliased to
+  `kindling-staging-app.vercel.app`.** The prompt allowed "default branch or a `staging`
+  branch." Neither works yet: the Vercel GitHub app has no access to the `Kindlinglive` org,
+  so there's no Git integration. Once it's installed, connect Git so `main` → Production and
+  PR/branch → Preview, and keep the alias pointed at the latest staging-approved preview.
+- **Staging stays behind Vercel Deployment Protection** (the Hobby default for previews).
+  Automated smoke runs get through with a "Protection Bypass for Automation" secret, so staging
+  test data is never publicly reachable.
+- **Publishable keys (`sb_publishable_…`), not the legacy anon JWT.** Same client role and the
+  same RLS, but each key can be revoked on its own without rotating the project's JWT secret.
+- **Functions pinned to `fra1`** (`vercel.json`). Both databases are in eu-central-1 and the
+  Vercel default is `iad1`, which put a transatlantic round trip on every Supabase call (and
+  `proxy.ts` makes one on every request).
+- **Email confirmation: off on staging, on (default) on production.** Staging needs immediate
+  sessions for e2e. Production keeps verified emails. **Launch blocker:** Supabase's built-in
+  mailer only delivers to members of the Supabase org and is heavily rate-limited, so
+  production sign-up needs a custom SMTP provider. That's the user's call: which provider and
+  which sending domain. A production sign-up probe showed Supabase does attempt to send there.
+- **The dev project stays paused and is never used for shared work.** The Free plan allows 2
+  active projects per account; staging and production use both. Local dev against a hosted
+  database should point `.env.local` at staging.
+- **No dev-key rotation was needed.** A full `git log -p --all` scan found no JWTs and no
+  `sb_` keys ever committed, and `.env.example` is the only env file ever tracked. The dev
+  project's publishable key only ever lived in a gitignored `.env.local`, and no service-role
+  key was ever stored anywhere. The leftover `kindling-local-cli` access token still needs
+  deleting by hand: Supabase exposes access-token management only in the dashboard.
+- **Database passwords** were generated (`openssl rand`) and stored only in the gitignored
+  `.env.supabase-db.local` on the machine that created the projects, to be moved into a
+  password manager.
+- **Playwright timeouts raised** (test 90s, expect 15s). The extended critical path, now
+  through Settings and Dissolve, takes about 45s against hosted infrastructure.
+
 ## Backup retention vs. "zero server-side backups retained" (§7)
 
 **Flagged, not silently resolved, per the spec's explicit instruction.** `dissolve_pod()`
@@ -84,6 +172,37 @@ must be revisited: write the actual privacy-policy disclosure and update the Dis
 dialog's copy *before* advertising the upgrade, not after. Don't let a plan-tier change
 silently reopen a promise this doc already closed. Treat (b) as before — worth building once
 encrypted content types (chat, voice notes, doodles) exist, not before.
+
+**Refined (2026-12-08, hardening pass): decision stands, wording narrowed.** The Free-tier
+choice is kept, not re-litigated. Re-reading Supabase's docs before writing user-facing copy
+showed the "zero server-side backups retained" phrasing claims more than we can prove:
+
+- `supabase.com/docs/guides/platform/backups` says "We automatically back up all Pro, Team, and
+  Enterprise Plan projects on a daily basis." It gives no retention for Free and tells Free
+  projects to export their own data with `db dump`. So **we** have no restorable backup or PITR
+  on Free, which is the part the old decision got right.
+- A different Supabase docs page still says Free projects are backed up daily. Supabase also
+  doesn't document whether it keeps infrastructure-level disaster-recovery copies or how long
+  its request logs last. We can't verify "zero copies anywhere," so we don't claim it.
+- Per the same backups page, database backups **don't include Storage objects**. And
+  `dissolve_pod()` deletes only database rows: nothing removes `pod-media/{pod_id}/` files
+  yet, although the 0001 migration comment says a dissolve "can delete the whole prefix."
+  Nothing writes to `pod-media` this phase, so no data is left behind today. **Before any
+  feature writes to `pod-media`**, the dissolve route must delete that prefix through the
+  Storage API (deleting `storage.objects` rows in SQL doesn't delete the stored bytes).
+
+What the copy now says (Dissolve Pod dialog in `components/dashboard/dissolve-pod-dialog.tsx`,
+and the new draft `/privacy` page in `app/(marketing)/privacy/page.tsx`): Pods are deleted from
+the live database immediately; **we** keep no backups or PITR we could restore from; our hosts'
+own logs and disaster-recovery copies are outside our access and expire on their schedule. This
+is option (a), "near-zero, disclosed," on the cheapest setting: no window to shorten, because
+none is enabled. The `/privacy` page is marked as a draft pending legal review.
+
+Triggers to revisit, unchanged plus one: (1) `kindling-production` moves off Free, so a 7-day
+daily-backup window appears and the copy must name it *before* the upgrade; (2) **move to
+option (b)** (per-Pod key destruction on dissolve) before or with the first E2EE content type
+(chat, voice notes, doodles); (3) the first feature that writes to `pod-media` must ship with
+prefix deletion on dissolve.
 
 ## E2EE key management (§7)
 
@@ -168,7 +287,26 @@ sandbox doesn't have (Docker Desktop installed but its daemon isn't running here
 "What wasn't run this session" below). Both suites should stay green in CI, which does have a
 place to run `supabase start`.
 
-## Hand-authored `lib/supabase/database.types.ts`
+## Hand-authored `lib/supabase/database.types.ts` (resolved 2026-12-08)
+
+**Resolved:** regenerated from `kindling-staging`'s real schema with `supabase gen types`; the
+hand-authored file is gone. Regenerating exposed the drift this section warned about, as 5
+`tsc` errors:
+
+- `pods.structure` and `profiles.theme_preference` are `text` plus a `CHECK` constraint, not
+  Postgres enums, so the real type is `string`. The hand-written file claimed literal unions
+  the database never guaranteed. Fixed by validating at the boundary with the shared Zod
+  schemas (`podStructureSchema.parse`, `themePreferenceSchema.parse`) instead of widening the
+  types. A bad value now fails loudly in the route handler rather than reaching the client
+  typed as valid.
+- `create_pod(p_anniversary_date)` has a SQL default, so the generator marks it optional, not
+  nullable. The route now omits it instead of passing `null`.
+- `update_pod(p_anniversary_date)` really does take `null` (it clears the anniversary), but
+  `supabase gen types` types every function argument as non-null. A commented
+  `as unknown as string` cast at that one call site covers it. Revisit if the generator gains
+  nullable-argument support.
+
+Original note, kept for history:
 
 Normally generated with `supabase gen types typescript --project-id ...`, which needs a
 reachable Supabase project. None was configured this session (no `.env.local` with real
@@ -250,6 +388,27 @@ bounces a null result to `/onboarding` — but this fallback path has never actu
 against a real OAuth sign-in, only been reasoned about. Verify it for real, against both
 Google and Apple, before trusting it; don't assume the self-heal holds just because the code
 reads like it should.
+
+**Updated (2026-12-08), still not exercised with real providers:** no Google/Apple
+credentials exist yet; registering them needs the user's own Google Cloud and Apple Developer
+($99/yr) accounts. What changed in code this pass:
+
+- `/auth/callback` now handles a failed code exchange (it previously ignored the error and
+  redirected to `/dashboard` anyway). It also forwards a sanitized `?next=`, and the OAuth
+  buttons pass the page's `next`, so a partner who taps "Continue with Google" from an invite's
+  sign-up page comes back to `/join/[token]` instead of `/dashboard`. Without this, an OAuth
+  invitee would have created their own Pod.
+- Still **no `handle_new_user` trigger**. A new OAuth user has no `profiles` row until
+  `StepProfile` runs. Both arrival paths now end at a profile step before anything needs the
+  row: `/dashboard` 404s with no Pod and bounces to `/onboarding` step 1, and `/join/[token]`
+  gates "Accept & join" on `StepProfile`. The staging e2e covers the email/password version of
+  both paths. The OAuth version has the same code path after the callback, but that's
+  reasoning, not a test.
+- Each provider's redirect URI is `https://<ref>.supabase.co/auth/v1/callback`: staging
+  `mwamgupwfwbuuswkvvxq`, production `qnjxuudteihckureqbte`. Google allows a separate OAuth
+  client per environment, so register two. For Apple, use one Services ID per environment,
+  both under the same App ID and team. Apple's client secret is a JWT that expires within 6
+  months and must be regenerated.
 
 ## Avatar URLs are long-lived signed URLs, not re-signed on read
 

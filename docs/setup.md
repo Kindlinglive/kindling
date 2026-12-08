@@ -102,8 +102,8 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run test         # unit + mocked route-handler tests (vitest)
-npx supabase test db # RLS/pgTAP suite -- option A (local stack) only, see above
-npm run test:e2e     # Playwright smoke test -- needs step 3's env vars, either option
+npx supabase test db # RLS/pgTAP suite -- option A (local stack); hosted: see "Environments"
+npm run test:e2e     # Playwright critical path -- needs step 3's env vars, either option
 ```
 
 `npm run build` also needs `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY` set to
@@ -113,12 +113,119 @@ pages — see `/docs/decisions.md`. For an actual working app you need the real 
 step 3; a build with placeholder values will succeed but nothing that touches Supabase will
 function at runtime.
 
-## Separate environments (§8)
+## Environments (§8)
 
-Whichever option you used above is your personal local dev project. Staging and production
-should each be their own separate Supabase Cloud project (Project Settings shows each
-project's own URL/anon key) — never point a local checkout or a PR preview deploy at the
-production project's credentials. Set `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_ANON_KEY`
-per-environment in Vercel's project settings (Preview vs. Production), and keep CI's Supabase
-project (a fresh local stack started inside the Linux runner on every run, see
-`.github/workflows/ci.yml`) separate from all of them.
+| Environment | Supabase project (org "Kindling", eu-central-1, Free) | Vercel target | URL |
+| --- | --- | --- | --- |
+| Personal scratch | `aishaahmed3470-arch's Project`, ref `fgqetqbrhhndmjwecgkr` (paused) | none | localhost only |
+| Staging | `kindling-staging`, ref `mwamgupwfwbuuswkvvxq` | **Preview** | <https://kindling-staging-app.vercel.app> (behind Vercel Deployment Protection) |
+| Production | `kindling-production`, ref `qnjxuudteihckureqbte` | **Production** | <https://kindling-one-dun.vercel.app> |
+| CI | throwaway local stack inside the GitHub Actions Linux runner | none | none |
+
+**The original dev project (`fgqetqbrhhndmjwecgkr`) is personal scratch only.** Never point
+CI, Vercel, a shared branch, or anyone else's checkout at it. It's currently paused, and the
+Free plan allows only 2 active projects per account, both now used by staging and production.
+So to develop locally against a hosted database, point `.env.local` at **staging** (or use
+option A's local stack). Never point it at production.
+
+Vercel project: `kindling` in team `kindling6` (Hobby), functions pinned to `fra1` in
+`vercel.json` to sit next to the Frankfurt databases. The env vars are scoped so the two targets
+can never share values:
+
+- Preview → `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` of **kindling-staging**
+- Production → the same two keys for **kindling-production**
+
+Both use the new publishable key (`sb_publishable_…`), not the legacy anon JWT: it can be
+revoked on its own in the Supabase dashboard (Settings → API Keys). No service-role/secret key
+is stored in Vercel; no request path reads one.
+
+### Deploying
+
+The repo isn't connected to Vercel's Git integration yet, because the Vercel GitHub app has no
+access to the `Kindlinglive` org. Until it does, deploy from a clean checkout with the CLI:
+
+```bash
+npx vercel deploy --target preview --scope kindling6                       # staging build
+npx vercel alias set <printed-url> kindling-staging-app.vercel.app --scope kindling6
+npx vercel deploy --prod --scope kindling6                                 # production
+```
+
+`.vercelignore` keeps every `.env*` file and local build output out of the upload. Once the
+GitHub app is installed on the org (github.com/apps/vercel → Configure), run
+`npx vercel git connect` so pushes to `main` deploy Production and branches/PRs deploy Preview.
+
+### Migrations against staging / production
+
+```bash
+npx supabase link --project-ref mwamgupwfwbuuswkvvxq   # staging first, always
+npx supabase db push --remote
+npx supabase link --project-ref qnjxuudteihckureqbte   # then production
+npx supabase db push --remote
+```
+
+`db push` asks for each project's database password (or reads `SUPABASE_DB_PASSWORD`). The
+passwords live in the gitignored `.env.supabase-db.local` on the machine that created the
+projects; move them into a password manager. **Relink to staging afterwards** so a stray
+`db push` never hits production by default.
+
+Regenerate types from staging after any migration:
+
+```bash
+npx supabase gen types typescript --project-id mwamgupwfwbuuswkvvxq > lib/supabase/database.types.ts
+```
+
+### Auth settings per project
+
+Pushed with `supabase config push` from a minimal per-environment config file that declares
+only these keys, so nothing else on the hosted project is overwritten:
+
+| | Staging | Production |
+| --- | --- | --- |
+| Site URL | `https://kindling-staging-app.vercel.app` | `https://kindling-one-dun.vercel.app` |
+| Redirect allow-list | staging alias, `https://kindling-*-kindling6.vercel.app/**`, `http://localhost:3000/**` | production URL only |
+| Confirm email | **off** (so e2e and manual tests get a session immediately) | **on** (Supabase default) |
+
+**Production sign-up needs custom SMTP before public launch.** With "Confirm email" on,
+Supabase's built-in mailer only delivers to members of the Supabase org and is heavily
+rate-limited. Configure an SMTP provider under Authentication → Emails → SMTP Settings on
+`kindling-production`.
+
+### Post-deploy smoke test against staging
+
+Staging sits behind Vercel Deployment Protection. The Playwright suite gets through with a
+"Protection Bypass for Automation" secret, kept in the gitignored `.env.staging.local`:
+
+```bash
+# .env.staging.local
+PLAYWRIGHT_BASE_URL=https://kindling-staging-app.vercel.app
+VERCEL_AUTOMATION_BYPASS_SECRET=<from Vercel → Project → Settings → Deployment Protection>
+```
+
+```bash
+set -a; source .env.staging.local; set +a
+npm run test:e2e
+```
+
+Each run creates 2 accounts. The app's own sign-up limit (`lib/rate-limit.ts`) allows 10 per
+IP per hour, so more than 5 runs in an hour return 429. To reset staging only (never
+production):
+
+```bash
+npx supabase db query --remote=mwamgupwfwbuuswkvvxq "delete from public.auth_rate_limits"
+```
+
+### RLS/pgTAP suite against a hosted project
+
+`supabase test db` needs Docker in Linux-container mode, even with `--remote`. Without Docker,
+run the same file in one rolled-back transaction (pgTAP is installed inside it and removed by
+the rollback):
+
+```bash
+{ echo "begin;"; echo "create extension if not exists pgtap with schema extensions;";
+  echo "set search_path = public, extensions;";
+  sed -e '/^begin;$/d' -e 's/finish();/finish(true);/' supabase/tests/rls_default_deny.sql; } > /tmp/pgtap.sql
+npx supabase db query --remote=mwamgupwfwbuuswkvvxq -f /tmp/pgtap.sql
+```
+
+`finish(true)` raises an error if any assertion fails, so the command succeeding means every
+assertion passed. Staging only.

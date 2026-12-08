@@ -1,0 +1,10 @@
+# Never upload local credentials or build output with `vercel deploy`.
+.env*
+!.env.example
+.next
+node_modules
+supabase/.temp
+supabase/.branches
+playwright-report
+test-results
+tsconfig.tsbuildinfo
