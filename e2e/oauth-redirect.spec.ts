@@ -17,6 +17,11 @@ for (const provider of ["google", "apple"] as const) {
     const next = "/join/00000000-0000-0000-0000-000000000000";
     let authorizeUrl: URL | null = null;
 
+    // Buttons only render for providers Auth reports as enabled; simulate that.
+    await page.route("**/auth/v1/settings", (route) =>
+      route.fulfill({ json: { external: { email: true, google: true, apple: true } } })
+    );
+
     // Stop at Supabase's /authorize: don't hit the provider at all.
     await page.route("**/auth/v1/authorize**", async (route) => {
       authorizeUrl = new URL(route.request().url());
@@ -35,6 +40,16 @@ for (const provider of ["google", "apple"] as const) {
     expect(redirectTo.searchParams.get("next")).toBe(next);
   });
 }
+
+test("no OAuth buttons (or divider) when the project reports no providers enabled", async ({ page }) => {
+  await page.route("**/auth/v1/settings", (route) =>
+    route.fulfill({ json: { external: { email: true, google: false, apple: false } } })
+  );
+  await page.goto("/sign-up");
+  await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /Continue with/i })).toHaveCount(0);
+  await expect(page.getByText("or", { exact: true })).toHaveCount(0);
+});
 
 test("/auth/callback without a valid code sends the user to sign-in with an error", async ({ page }) => {
   await page.goto("/auth/callback?code=not-a-real-code&next=/dashboard");

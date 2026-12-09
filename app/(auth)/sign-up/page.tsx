@@ -112,12 +112,6 @@ function SignUpForm() {
         </Button>
       </form>
 
-      <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-        <div className="h-px flex-1 bg-border" />
-        or
-        <div className="h-px flex-1 bg-border" />
-      </div>
-
       <OAuthButtons next={next ?? "/onboarding"} />
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
