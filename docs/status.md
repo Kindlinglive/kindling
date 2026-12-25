@@ -117,7 +117,6 @@ Earlier passes: see decisions.md.
 | **CI run not confirmed green** | `gh` not authenticated on this machine | `gh auth login` or the Actions tab, record the run URL here |
 | **Custom SMTP for production** | Launch blocker (unchanged) | Configure a provider under Authentication → Emails → SMTP |
 | **Google + Apple OAuth** | Buttons hidden until enabled (unchanged) | Register provider apps, enter credentials in the Supabase dashboard |
-| **Leftover `kindling-local-cli` token** | DB passwords moved to a password manager (2026-12-26) | Revoke it on the dashboard token page |
 | **Losing every device = losing the Pod's history** | By design (E2EE, no server escrow) | Explained in Settings → "Your Pod key". Revisit only with a passphrase-wrapped escrow (decisions.md) |
 | **Custom Pods (4–6)** | Productised; cap covered by pgTAP | A 4-browser e2e if Custom gets its own features |
 
