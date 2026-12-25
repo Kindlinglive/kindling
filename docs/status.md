@@ -1,6 +1,6 @@
 # Kindling — Status
 
-Last updated: 2026-12-09, end of **Phase 2: Streak, Explore & Chat Media**. Covers what's
+Last updated: 2026-12-25, **Phase 2.2** (closing open items after Phase 2: Streak, Explore & Chat Media). Covers what's
 implemented, what's verified and where, what's open, and what each open item needs. The *why*
 behind every non-obvious call is in `/docs/decisions.md`; how to run or deploy any of this is
 in `/docs/setup.md`.
@@ -9,8 +9,8 @@ in `/docs/setup.md`.
 
 | Environment | URL | Supabase project | Migrations |
 | --- | --- | --- | --- |
-| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0010** |
-| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0010** (Phase 2 + 2.1 released 2026-12-09) |
+| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0010** (0011 written, not yet applied: projects paused) |
+| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0010** (Phase 2 + 2.1 released 2026-12-09; 0011 pending) |
 
 Both projects: Supabase org "Kindling", eu-central-1, Free plan. Vercel project `kindling`
 in team `kindling6`, functions in `fra1`. The dev project (`fgqetqbrhhndmjwecgkr`) is
@@ -44,6 +44,15 @@ personal scratch and paused.
 - **Expeditions play as games**: start → play → waiting → reveal, lettered quiz cards, step-by-step
   skills with timers, an animated box-breathing guide, and a 5 s refresh while waiting.
 
+### Phase 2.2 (2026-12-25)
+
+- **Avatars without bearer URLs**: stored as storage paths, served by `/api/avatars/{user}` with
+  the viewer's session; Pod-mates can read each other's avatars, nobody else can. Migration 0011.
+- **Live presence**: Online / Away / Offline on the Dashboard, over a private, members-only
+  Realtime channel. Migration 0011.
+- **Custom Pods productised**: "a family or friend group, up to 6 of you"; stale "Trio and
+  Custom are on the way" copy removed. pgTAP covers the 6-member cap.
+
 ### From earlier phases (unchanged)
 
 Marketing page, privacy draft, auth (email/password, Google/Apple buttons shown only when the
@@ -53,13 +62,13 @@ Types are generated from staging (`lib/supabase/database.types.ts`).
 
 ### Tests & CI
 
-- **Vitest, 46 tests**: adds `e2ee.test.ts` (round trips, AD binding, wrong key/tamper,
+- **Vitest, 50 tests** (adds `avatars.test.ts`; 46 at Phase 2 release): adds `e2ee.test.ts` (round trips, AD binding, wrong key/tamper,
   binary blobs, recovery code incl. typo detection), `streak.test.ts` (tiers),
   `audio.test.ts` (waveform peaks).
-- **pgTAP, 4 suites**: `rls_default_deny.sql` (now 11 tables, generic "every public table has
+- **pgTAP, 5 suites** (adds `pods_avatars.sql`: Custom cap, avatar visibility, own-folder paths): `rls_default_deny.sql` (now 11 tables, generic "every public table has
   RLS"), `streak.sql` (20 assertions incl. the cross-midnight case and Trio), `pod_keys.sql`
   (write-once key), `explore.sql` (no peeking before the reveal; progress metadata).
-- **Playwright, 9 tests** (adds `key-sharing.spec.ts`): `streak.spec.ts` (one key: no increment → both keys: +1 → missed
+- **Playwright, 9 tests** (adds `key-sharing.spec.ts`; `streak.spec.ts` now also checks live presence): `streak.spec.ts` (one key: no increment → both keys: +1 → missed
   day with a Flame Shield: streak survives, shield spent), `trio.spec.ts` (three contexts:
   invite/join incl. Settings invite, streak, quiz, chat text/voice/doodle, no signed URLs,
   dissolve empties Storage), plus the existing smoke and OAuth tests.
@@ -103,15 +112,15 @@ Earlier passes: see decisions.md.
 
 | Item | Status | What closes it |
 | --- | --- | --- |
-| **Commit / push Phase 2** | Changes are in the working tree | Commit, push, then confirm CI green |
+| **Supabase projects paused** | Free plan paused staging and production after a week idle (found 2026-12-25) | Restore both in the dashboard, apply 0011 (staging, test, then production), redeploy. Upgrade to Pro to stop auto-pausing |
+| **Push to GitHub** | Phase 2, 2.1 and 2.2 commits are local only | Push `main`, then confirm CI green |
 | **CI run not confirmed green** | `gh` not authenticated on this machine | `gh auth login` or the Actions tab, record the run URL here |
 | **Custom SMTP for production** | Launch blocker (unchanged) | Configure a provider under Authentication → Emails → SMTP |
 | **Google + Apple OAuth** | Buttons hidden until enabled (unchanged) | Register provider apps, enter credentials in the Supabase dashboard |
 | **Vercel ↔ GitHub** | CLI deploys only | Install the Vercel GitHub app on the org, `npx vercel git connect` |
 | **Leftover `kindling-local-cli` token; DB passwords on one machine** | Unchanged | Dashboard token page; password manager |
 | **Losing every device = losing the Pod's history** | By design (E2EE, no server escrow) | Explained in Settings → "Your Pod key". Revisit only with a passphrase-wrapped escrow (decisions.md) |
-| **Custom Pods (4–6)** | Code paths are member-count generic; not e2e-tested | Add a spec when Custom is productised |
-| **Avatar 1-year signed URLs** | Unchanged, avatars only (voice/doodles don't use signed URLs) | Re-sign on read when convenient |
+| **Custom Pods (4–6)** | Productised; cap covered by pgTAP | A 4-browser e2e if Custom gets its own features |
 
 ---
 

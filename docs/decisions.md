@@ -617,23 +617,32 @@ credentials exist yet; registering them needs the user's own Google Cloud and Ap
   both under the same App ID and team. Apple's client secret is a JWT that expires within 6
   months and must be regenerated.
 
-## Avatar URLs are long-lived signed URLs, not re-signed on read
+## Avatars are served by the app, not by signed URLs (resolved in Phase 2.2)
 
-`uploadAvatar()` (`components/onboarding/step-profile.tsx`) creates a signed URL valid for one
-year and stores that string directly in `profiles.avatar_url`, rather than storing the storage
-path and re-signing on every read. Simpler for this phase (no extra route, no expiry-refresh
-logic in the dashboard), but the signed URL is a bearer credential valid for a year — anyone
-who captures it can view that avatar without auth until it expires. Fine for this phase's
-threat model (avatars aren't the sensitive content type; voice notes/doodles will be, and
-those must not repeat this pattern). Revisit before shipping a content type where this
-matters: store the path, add a short-lived signed-URL route.
+Phase 1 stored a 1-year signed URL in `profiles.avatar_url`: a bearer credential that anyone
+holding it could use, and that outlived a dissolve. Migration 0011 replaces it:
 
-## Presence indicator is static
+- `profiles.avatar_url` now holds the storage path (`{user}/avatar-{timestamp}.{ext}`). A
+  CHECK constraint keeps it inside the owner's own folder; the migration converted existing
+  signed URLs back to paths.
+- Browsers load `/api/avatars/{user}`, which downloads the file with the *viewer's* session.
+  A new storage policy, "pod-mates can view avatars", lets members of the same Pod read each
+  other's files (via `shares_pod_with()`, `SECURITY DEFINER` to avoid RLS recursion).
+  Leaving or dissolving the Pod ends access immediately.
+- The response is `Cache-Control: private` and versioned by path (`?v=`), and every upload gets
+  a new file name, so caching is safe. Uploads are limited to PNG/JPEG/WebP/GIF, ≤5 MB, and
+  the route sends `nosniff` plus a sandbox CSP.
 
-The green "online" dot in `PartnerPresence` is always on — real presence needs Supabase
-Realtime (presence channels), which is out of scope for this phase per §2 (no chat/realtime
-features). `localTime` is real (computed server-side from each member's stored IANA timezone,
-`lib/time.ts`); only the online/away dot is a placeholder.
+We chose a proxy over re-signing on read because a fresh signed URL changes on every
+dashboard poll (the browser would re-download avatars constantly) and is still a bearer link.
+
+## Presence is live (resolved in Phase 2.2)
+
+The online dot is real now. While Kindling is open, `PresenceProvider` (in the app shell)
+joins the **private** Realtime channel `pod-presence:{podId}` and tracks
+`online` (tab visible) or `away` (tab hidden). Realtime authorises the join against two
+policies on `realtime.messages` (migration 0011) that allow only members of that Pod. Nothing
+is stored: presence ends when the app closes. The dashboard shows Online / Away / Offline.
 
 ## Dashboard presence card showed yourself, not just your partner
 

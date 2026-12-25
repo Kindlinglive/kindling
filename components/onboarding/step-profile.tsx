@@ -19,11 +19,11 @@ export function StepProfile({ onDone }: { onDone: () => void }) {
     e.preventDefault();
     setError(null);
 
-    let avatarUrl: string | undefined;
+    let avatarPath: string | undefined;
     if (avatarFile) {
       setUploading(true);
       try {
-        avatarUrl = await uploadAvatar(avatarFile);
+        avatarPath = await uploadAvatar(avatarFile);
       } catch {
         setError("Couldn't upload that image. You can add one later in Settings.");
       } finally {
@@ -37,7 +37,7 @@ export function StepProfile({ onDone }: { onDone: () => void }) {
       {
         displayName,
         pronouns: pronouns || null,
-        ...(avatarUrl ? { avatarUrl } : {}),
+        ...(avatarPath ? { avatarPath } : {}),
         timezone,
       },
       {
@@ -79,7 +79,7 @@ export function StepProfile({ onDone }: { onDone: () => void }) {
         <Input
           id="avatar"
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp,image/gif"
           onChange={(e) => setAvatarFile(e.target.files?.[0] ?? null)}
         />
       </div>
@@ -93,34 +93,34 @@ export function StepProfile({ onDone }: { onDone: () => void }) {
   );
 }
 
+const AVATAR_TYPES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+/**
+ * Uploads to the private avatars bucket and returns the storage path. The app
+ * serves it from /api/avatars/{user} with the viewer's own session (migration
+ * 0011), so no long-lived signed URL is ever created. Each upload gets a new
+ * file name, which also busts browser caches.
+ */
 async function uploadAvatar(file: File): Promise<string> {
+  const ext = AVATAR_TYPES[file.type];
+  if (!ext) throw new Error("Unsupported image type");
+  if (file.size > 5 * 1024 * 1024) throw new Error("Image too large");
+
   const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not signed in");
 
-  const ext = file.name.split(".").pop() ?? "jpg";
-  const path = `${user.id}/avatar.${ext}`;
-
-  const { error: uploadError } = await supabase.storage
+  const path = `${user.id}/avatar-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage
     .from("avatars")
-    .upload(path, file, { upsert: true });
-  if (uploadError) throw uploadError;
-
-  // Bucket is private (§3, §7): store a long-lived signed URL rather than a
-  // public one. Production should re-sign on read instead of relying on a
-  // single long-lived URL -- see /docs/decisions.md.
-  //
-  // DO NOT COPY THIS PATTERN for pod-media or any E2EE content type (chat
-  // attachments, voice notes, doodles). A 1-year signed URL is a bearer
-  // credential: anyone holding it can fetch the object without auth until it
-  // expires, and it outlives a Pod dissolve. For those, store only the storage
-  // path and mint a short-lived signed URL per read. See also lib/crypto.ts.
-  const { data, error: signError } = await supabase.storage
-    .from("avatars")
-    .createSignedUrl(path, 60 * 60 * 24 * 365);
-  if (signError || !data) throw signError ?? new Error("Could not sign avatar URL");
-
-  return data.signedUrl;
+    .upload(path, file, { contentType: file.type, upsert: false });
+  if (error) throw error;
+  return path;
 }

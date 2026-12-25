@@ -9,7 +9,7 @@ import type { PodStructure } from "@/lib/schemas/common";
 const OPTIONS: { value: PodStructure; label: string; description: string }[] = [
   { value: "couple", label: "Couple", description: "Just the two of you." },
   { value: "trio", label: "Trio", description: "Three of you, one Pod." },
-  { value: "custom", label: "Custom", description: "Something else." },
+  { value: "custom", label: "Custom", description: "A family or friend group, up to 6 of you." },
 ];
 
 export function StepStructure({ onDone }: { onDone: () => void }) {
@@ -32,7 +32,7 @@ export function StepStructure({ onDone }: { onDone: () => void }) {
       <div>
         <h2 className="font-serif text-xl font-semibold text-fg">What&apos;s your shape?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Couple mode is fully built today; Trio and Custom are on the way.
+          Everyone in the Pod keeps the streak going together. You can invite more people later from Settings.
         </p>
       </div>
 

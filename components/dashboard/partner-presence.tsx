@@ -1,12 +1,22 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PodMember } from "@/lib/schemas/pod";
+import { usePodPresence } from "@/lib/hooks/presence";
+import { cn } from "@/lib/utils";
+
+const PRESENCE = {
+  online: { label: "Online", dot: "bg-success" },
+  away: { label: "Away", dot: "bg-amber-400" },
+  offline: { label: "Offline", dot: "bg-muted-foreground/40" },
+} as const;
 
 /**
  * Accepts an array of partners rather than fixed partnerA/partnerB props --
- * Trio (and Custom) Pods reuse this unchanged once they're fully built.
+ * Trio and Custom Pods use it unchanged. Presence is live (Supabase Realtime,
+ * members-only channel): see lib/hooks/presence.tsx.
  */
 export function PartnerPresence({ partners }: { partners: PodMember[] }) {
+  const presence = usePodPresence();
   return (
     <Card>
       <CardHeader>
@@ -28,8 +38,15 @@ export function PartnerPresence({ partners }: { partners: PodMember[] }) {
               </p>
               <p className="text-xs text-muted-foreground">{partner.localTime} their time</p>
             </div>
-            {/* Static for now -- real presence via Supabase Realtime is a later-phase addition, see /docs/decisions.md */}
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-success" title="Online" />
+            {(() => {
+              const p = PRESENCE[presence[partner.userId] ?? "offline"];
+              return (
+                <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid="presence">
+                  <span className={cn("h-2.5 w-2.5 rounded-full", p.dot)} aria-hidden />
+                  {p.label}
+                </span>
+              );
+            })()}
           </div>
         ))}
       </div>

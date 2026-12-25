@@ -13,7 +13,7 @@ export type Pod = z.infer<typeof podSchema>;
 export const podMemberSchema = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),
-  avatarUrl: z.string().url().nullable(),
+  avatarUrl: z.string().nullable(), // same-origin /api/avatars/{user}
   pronouns: z.string().nullable(),
   timezone: z.string(),
   localTime: z.string(), // computed server-side, e.g. "9:42 PM"

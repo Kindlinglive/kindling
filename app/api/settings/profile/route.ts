@@ -7,6 +7,7 @@ import {
 } from "@/lib/api/route-helpers";
 import { updateProfileSchema, type Profile } from "@/lib/schemas/profile";
 import { themePreferenceSchema } from "@/lib/schemas/common";
+import { avatarSrc } from "@/lib/avatars";
 import type { Database } from "@/lib/supabase/database.types";
 
 type ProfileUpsert = Database["public"]["Tables"]["profiles"]["Insert"];
@@ -23,7 +24,7 @@ function toProfile(row: {
   return {
     id: row.id,
     displayName: row.display_name,
-    avatarUrl: row.avatar_url,
+    avatarUrl: avatarSrc(row.id, row.avatar_url),
     pronouns: row.pronouns,
     timezone: row.timezone,
     themePreference: themePreferenceSchema.parse(row.theme_preference),
@@ -69,7 +70,13 @@ export async function PATCH(request: NextRequest) {
     id: user.id,
     display_name: parsed.data.displayName ?? existing!.display_name,
   };
-  if (parsed.data.avatarUrl !== undefined) patch.avatar_url = parsed.data.avatarUrl;
+  if (parsed.data.avatarPath !== undefined) {
+    // Only your own folder: the storage policy already limits uploads to it.
+    if (parsed.data.avatarPath && !parsed.data.avatarPath.startsWith(`${user.id}/`)) {
+      return validationFailed("avatarPath must be in your own folder.");
+    }
+    patch.avatar_url = parsed.data.avatarPath;
+  }
   if (parsed.data.pronouns !== undefined) patch.pronouns = parsed.data.pronouns;
   if (parsed.data.timezone !== undefined) patch.timezone = parsed.data.timezone;
   if (parsed.data.themePreference !== undefined) patch.theme_preference = parsed.data.themePreference;

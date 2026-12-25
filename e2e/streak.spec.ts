@@ -58,6 +58,13 @@ test("dual-key streak: one key, both keys, and a Flame Shield day", async ({ bro
       await expect(await streakCount(a.page)).toHaveText("1");
     });
 
+    await test.step("presence is live: online while open, offline once closed", async () => {
+      // Both are on the Dashboard now (streakCount navigates there).
+      await expect(a.page.getByTestId("presence")).toHaveText("Online", { timeout: 20_000 });
+      await b.page.goto("about:blank");
+      await expect(a.page.getByTestId("presence")).toHaveText("Offline", { timeout: 30_000 });
+    });
+
     await test.step("missed day with a Flame Shield -> streak does not break", async () => {
       if (!dbTarget()) {
         test.info().annotations.push({

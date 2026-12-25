@@ -7,6 +7,7 @@ import { NAV_ITEMS } from "@/components/dashboard/nav-items";
 import { createClient } from "@/lib/supabase/client";
 import { LogOut } from "lucide-react";
 import { KeyRequestBanner } from "@/components/pod-key/key-request-banner";
+import { PresenceProvider } from "@/lib/hooks/presence";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
+    <PresenceProvider>
     <div className="min-h-screen bg-bg md:flex">
       {/* Desktop sidebar -- a completely separate layout from the mobile bar, not a shared fixed-width shell */}
       <aside className="hidden w-60 shrink-0 border-r border-border bg-surface p-6 md:flex md:flex-col">
@@ -52,6 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
     </div>
+    </PresenceProvider>
   );
 }
 

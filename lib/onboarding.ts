@@ -16,8 +16,8 @@ export function resolveOnboardingStep(
 ): OnboardingStep {
   if (!profile) return 1;
   if (!dashboard) return 2;
-  // Only require a second member to have joined (not every Trio slot) before
-  // moving on -- Trio/Custom aren't fully functional this phase either way.
+  // Only require a second member before moving on: in Trio and Custom Pods the
+  // rest are invited later from Settings, with the same Pod key.
   if (dashboard.members.length < 2 && dashboard.members.length < podMaxMembers(dashboard.pod.structure)) {
     return 3;
   }
