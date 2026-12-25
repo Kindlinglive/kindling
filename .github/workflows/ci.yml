@@ -65,8 +65,12 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright smoke test
+      - name: Run Playwright suite
         run: npm run test:e2e
+        env:
+          # Lets e2e/streak.spec.ts rewrite streak history on the local stack
+          # (the grace-day scenario); see e2e/helpers.ts runSql.
+          E2E_DB_TARGET: local
 
       - name: Upload Playwright report
         if: failure()

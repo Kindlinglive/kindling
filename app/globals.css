@@ -65,3 +65,17 @@ body {
 h1, h2, h3, h4 {
   font-family: var(--font-serif);
 }
+
+/* Campfire Streak flame and voice-note waveform (Phase 2). Both are only
+   applied through `motion-safe:` utilities, so reduced-motion users get a
+   still flame and a static waveform. */
+@keyframes flicker {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  30% { transform: scale(0.97, 1.04) translateY(-1px); }
+  60% { transform: scale(1.03, 0.98) translateY(0.5px); }
+}
+
+@keyframes wave-glow {
+  0%, 100% { filter: drop-shadow(0 0 2px var(--color-primary)); }
+  50% { filter: drop-shadow(0 0 7px var(--color-primary)); }
+}

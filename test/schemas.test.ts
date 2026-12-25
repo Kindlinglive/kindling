@@ -24,12 +24,20 @@ describe("dashboardResponseSchema", () => {
           joinedAt: new Date().toISOString(),
         },
       ],
+      podPublicKey: "PUBKEY",
       streak: {
         podId: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
         currentStreak: 4,
+        longestStreak: 9,
         graceDaysAvailable: 1,
+        graceUsedOn: null,
         lastIncrementedAt: "2024-01-01",
+        isAtRisk: true,
       },
+      todayKeys: [
+        { userId: "3fa85f64-5717-4562-b3fc-2c963f66afa6", localDate: "2024-01-02", completed: false },
+      ],
+      chat: { unreadCount: 0, latestUnreadDoodle: null },
     };
 
     expect(dashboardResponseSchema.safeParse(payload).success).toBe(true);

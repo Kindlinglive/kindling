@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetLocalPodKeys } from "@/lib/crypto";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,7 @@ export function DissolvePodDialog({ podId }: { podId: string }) {
     setError(null);
     try {
       await dissolvePod.mutateAsync({ confirmationPhrase: confirmation });
+      forgetLocalPodKeys(podId);
       router.push("/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't dissolve the Pod.");

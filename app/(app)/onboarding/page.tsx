@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useProfile, useDashboard } from "@/lib/hooks/queries";
 import { resolveOnboardingStep } from "@/lib/onboarding";
+import { forgetLocalPodKeys } from "@/lib/crypto";
 import { Stepper } from "@/components/onboarding/stepper";
 import { StepProfile } from "@/components/onboarding/step-profile";
 import { StepStructure } from "@/components/onboarding/step-structure";
@@ -22,6 +23,13 @@ export default function OnboardingPage() {
     if (step === "done") router.replace("/dashboard");
   }, [step, router]);
 
+  // No Pod (e.g. a partner dissolved it): drop any Pod keys left on this
+  // device. Only on a settled answer: a stale cached null while a refetch is
+  // in flight (just after accepting an invite) must not wipe the new key.
+  useEffect(() => {
+    if (dashboardQuery.data === null && !dashboardQuery.isFetching) forgetLocalPodKeys();
+  }, [dashboardQuery.data, dashboardQuery.isFetching]);
+
   if (isLoading || step === "done") {
     return <div className="p-8 text-center text-muted-foreground">Loading…</div>;
   }
@@ -36,6 +44,8 @@ export default function OnboardingPage() {
         {step === 3 && dashboardQuery.data && (
           <StepHandshake
             podId={dashboardQuery.data.pod.id}
+            podPublicKey={dashboardQuery.data.podPublicKey}
+            structure={dashboardQuery.data.pod.structure}
             memberCount={dashboardQuery.data.members.length}
             onDone={() => dashboardQuery.refetch()}
           />

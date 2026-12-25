@@ -37,19 +37,43 @@ export async function requireUser() {
   return { user, supabase } as const;
 }
 
-/** Maps a Postgres error raised by our SECURITY DEFINER functions to an HTTP status. */
+/** State conflicts: the request was fine, but the Pod/session is not in a state that allows it. */
+const CONFLICT_ERRORS = [
+  "invite_expired",
+  "invite_already_used",
+  "already_member",
+  "pod_full",
+  "invalid_structure",
+  "key_already_set",
+  "pod_incomplete",
+  "session_completed",
+  "session_not_today",
+  "session_started",
+  "already_contributed",
+  "not_your_turn",
+  "media_missing",
+] as const;
+
+/** Bad input that got past Zod (checked again in SQL). */
+const INVALID_ERRORS = ["content_required", "invalid_kind", "invalid_media_path", "invalid_public_key", "media_too_large"] as const;
+
+/**
+ * Maps a Postgres error raised by our SECURITY DEFINER functions to an HTTP
+ * status. The SQL exception name becomes the API error code, so the client
+ * can branch on e.g. "not_your_turn" without parsing messages.
+ */
 export function pgErrorToResponse(error: { code?: string; message: string }) {
   const message = error.message ?? "";
   if (message.includes("forbidden")) return forbidden();
   if (message.includes("not_found")) return notFound();
-  if (
-    message.includes("invite_expired") ||
-    message.includes("invite_already_used") ||
-    message.includes("already_member") ||
-    message.includes("pod_full") ||
-    message.includes("invalid_structure")
-  ) {
-    return jsonError(ERROR_CODES.CONFLICT, message, 409);
+  const conflict = CONFLICT_ERRORS.find((c) => message.includes(c));
+  if (conflict) return jsonError(conflict, message, 409);
+  const invalid = INVALID_ERRORS.find((c) => message.includes(c));
+  if (invalid) return jsonError(invalid, message, 400);
+  if (message.includes("rate_limited")) return jsonError("rate_limited", "Slow down a little and try again.", 429);
+  // Storage RLS rejections (quota or hourly voice limit) surface as a policy violation.
+  if (message.includes("row-level security")) {
+    return jsonError("media_limit", "Your Pod has hit its voice note limit for now.", 429);
   }
   if (message.includes("unauthenticated")) return unauthenticated();
   return internalError(message);

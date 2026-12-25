@@ -9,6 +9,8 @@ import { apiClient, ApiRequestError } from "@/lib/api-client";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
 import { storeLocalPodPrivateKey } from "@/lib/crypto";
+
+const INVITE_KEY_PREFIX = "kindling-invite-key:";
 import { useAcceptInvite, useProfile } from "@/lib/hooks/queries";
 import { StepProfile } from "@/components/onboarding/step-profile";
 
@@ -41,6 +43,18 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     retry: false,
   });
 
+  // The Pod key rides in the URL fragment (#k=...), which never reaches a
+  // server. An invitee without an account detours through /sign-up and comes
+  // back to /join/{token} WITHOUT the fragment, so keep it in this tab's
+  // sessionStorage the moment we see it, and take it out of the address bar.
+  // Found by the Phase 2 Trio e2e test (2026-12-09).
+  useEffect(() => {
+    const match = window.location.hash.match(/k=([^&]+)/);
+    if (!match) return;
+    window.sessionStorage.setItem(`${INVITE_KEY_PREFIX}${token}`, decodeURIComponent(match[1]));
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [token]);
+
   useEffect(() => {
     createClient()
       .auth.getUser()
@@ -51,9 +65,11 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     setError(null);
     try {
       const pod = await acceptInvite.mutateAsync(token);
-      const hash = window.location.hash; // "#k=<base64 private key>"
-      const match = hash.match(/k=([^&]+)/);
-      if (match) storeLocalPodPrivateKey(pod.pod.id, decodeURIComponent(match[1]));
+      const stashKey = `${INVITE_KEY_PREFIX}${token}`;
+      const fromHash = window.location.hash.match(/k=([^&]+)/);
+      const privateKey = fromHash ? decodeURIComponent(fromHash[1]) : window.sessionStorage.getItem(stashKey);
+      if (privateKey) storeLocalPodPrivateKey(pod.pod.id, privateKey);
+      window.sessionStorage.removeItem(stashKey);
       // Route through onboarding rather than straight to the Dashboard: a
       // brand-new partner who joined via invite link before ever visiting
       // onboarding has no profile row yet. resolveOnboardingStep sends them

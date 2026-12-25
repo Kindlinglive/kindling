@@ -7,16 +7,16 @@
 begin;
 select plan(3);
 
--- 1. Every table we ship has row level security enabled.
+-- 1. EVERY table in the public schema has row level security enabled --
+-- including ones added later, so a new table that forgets RLS fails here.
 select is(
   (
-    select bool_and(relrowsecurity)
+    select coalesce(string_agg(relname, ', '), '')
     from pg_class
-    where relname in ('profiles','pods','pod_members','pod_invites','pod_streaks','pod_keys')
-      and relnamespace = 'public'::regnamespace
+    where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity
   ),
-  true,
-  'all Pod-scoped tables have RLS enabled'
+  '',
+  'every public table has RLS enabled (lists any that do not)'
 );
 
 -- 2. Every one of those tables has at least one policy attached.
@@ -25,9 +25,11 @@ select is(
     select count(distinct tablename)
     from pg_policies
     where schemaname = 'public'
-      and tablename in ('profiles','pods','pod_members','pod_invites','pod_streaks','pod_keys')
+      and tablename in ('profiles','pods','pod_members','pod_invites','pod_streaks','pod_keys',
+                        'pod_streak_completions','pod_expedition_sessions',
+                        'pod_expedition_contributions','chat_messages','chat_reads')
   ),
-  6::bigint,
+  11::bigint,
   'all Pod-scoped tables have at least one RLS policy'
 );
 

@@ -34,7 +34,18 @@ function dashboard(overrides: Partial<DashboardResponse>): DashboardResponse {
         joinedAt: new Date().toISOString(),
       },
     ],
-    streak: { podId: "pod-1", currentStreak: 0, graceDaysAvailable: 0, lastIncrementedAt: null },
+    podPublicKey: null,
+    streak: {
+      podId: "pod-1",
+      currentStreak: 0,
+      longestStreak: 0,
+      graceDaysAvailable: 0,
+      graceUsedOn: null,
+      lastIncrementedAt: null,
+      isAtRisk: false,
+    },
+    todayKeys: [],
+    chat: { unreadCount: 0, latestUnreadDoodle: null },
     ...overrides,
   };
 }

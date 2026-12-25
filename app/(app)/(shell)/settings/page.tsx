@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/dashboard/theme-toggle";
 import { DissolvePodDialog } from "@/components/dashboard/dissolve-pod-dialog";
 import type { Profile } from "@/lib/schemas/profile";
+import { RecoveryCodeCard } from "@/components/pod-key/recovery-code-card";
+import { InviteMemberCard } from "@/components/settings/invite-member-card";
+import { podMaxMembers } from "@/lib/pod";
 
 /**
  * Local form state is initialized once from the loaded profile (lazy
@@ -111,6 +114,19 @@ export default function SettingsPage() {
           </ul>
         </Card>
       )}
+
+      {dashboardQuery.data && (
+        <RecoveryCodeCard podId={dashboardQuery.data.pod.id} publicKey={dashboardQuery.data.podPublicKey} />
+      )}
+
+      {dashboardQuery.data &&
+        dashboardQuery.data.members.length < podMaxMembers(dashboardQuery.data.pod.structure) && (
+          <InviteMemberCard
+            podId={dashboardQuery.data.pod.id}
+            podPublicKey={dashboardQuery.data.podPublicKey}
+            openSeats={podMaxMembers(dashboardQuery.data.pod.structure) - dashboardQuery.data.members.length}
+          />
+        )}
 
       {dashboardQuery.data && (
         <Card className="border-danger/40">

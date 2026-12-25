@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useDashboard, useProfile } from "@/lib/hooks/queries";
 import { PartnerPresence } from "@/components/dashboard/partner-presence";
 import { StreakCard } from "@/components/dashboard/streak-card";
+import { ChatNudgeCard, TodayExpeditionCard } from "@/components/dashboard/today-cards";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -26,7 +27,14 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="font-serif text-2xl font-semibold text-fg">Welcome back</h1>
-      <StreakCard streak={data.streak} />
+      <StreakCard
+        streak={data.streak}
+        todayKeys={data.todayKeys}
+        members={data.members}
+        currentUserId={profile?.id}
+      />
+      {data.members.length >= 2 && <TodayExpeditionCard me={profile?.id} />}
+      <ChatNudgeCard data={data} />
       <PartnerPresence partners={partners} />
     </div>
   );

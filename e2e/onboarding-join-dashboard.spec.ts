@@ -61,7 +61,7 @@ test("sign-up -> onboarding -> invite -> join -> dashboards -> settings -> disso
 
     // --- Handshake: wait for the invite link to render, extract it ---
     await expect(pageA.getByText("Invite your partner")).toBeVisible();
-    const joinUrlLocator = pageA.locator("p.font-mono");
+    const joinUrlLocator = pageA.getByTestId("invite-link");
     await expect(joinUrlLocator).toBeVisible({ timeout: 10_000 });
     const joinUrlText = await joinUrlLocator.innerText();
     expect(joinUrlText).toContain("/join/");
@@ -98,8 +98,9 @@ test("sign-up -> onboarding -> invite -> join -> dashboards -> settings -> disso
     await expect(pageB).toHaveURL(onPath("/dashboard"), { timeout: 10_000 });
 
     // --- Both dashboards show each other's presence card ---
-    await expect(pageA.getByText("Sam")).toBeVisible();
-    await expect(pageB.getByText("Avery")).toBeVisible();
+    // (Scoped to the presence card: today's-key chips on the streak card show names too.)
+    await expect(pageA.getByRole("paragraph").filter({ hasText: /^Sam$/ })).toBeVisible();
+    await expect(pageB.getByRole("paragraph").filter({ hasText: /^Avery$/ })).toBeVisible();
 
     // --- Settings: roster shows both members, then A dissolves the Pod ---
     await pageA.goto("/settings");

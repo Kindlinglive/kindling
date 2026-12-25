@@ -203,11 +203,19 @@ VERCEL_AUTOMATION_BYPASS_SECRET=<from Vercel → Project → Settings → Deploy
 
 ```bash
 set -a; source .env.staging.local; set +a
-npm run test:e2e
+E2E_DB_TARGET=mwamgupwfwbuuswkvvxq npm run test:e2e
 ```
 
-Each run creates 2 accounts. The app's own sign-up limit (`lib/rate-limit.ts`) allows 10 per
-IP per hour, so more than 5 runs in an hour return 429. To reset staging only (never
+The suite tests the **deployed** staging build, so deploy first (see Deploying) or you are
+testing the previous version.
+
+`E2E_DB_TARGET` is optional. It lets `e2e/streak.spec.ts` rewrite streak history through
+`supabase db query` for the grace-day scenario. Use `local` for the local stack (CI does this),
+or a staging ref. `e2e/helpers.ts` refuses the production ref. Without it that step is
+recorded as skipped, and the rest of the test still runs.
+
+Each run creates 7 accounts. The app's own sign-up limit (`lib/rate-limit.ts`) allows 10 per
+IP per hour, so a second run within the hour returns 429. To reset staging only (never
 production):
 
 ```bash
@@ -215,6 +223,9 @@ npx supabase db query --remote=mwamgupwfwbuuswkvvxq "delete from public.auth_rat
 ```
 
 ### RLS/pgTAP suite against a hosted project
+
+`bash scripts/pgtap-remote.sh mwamgupwfwbuuswkvvxq` runs every file in `supabase/tests/`
+this way and prints `ok`/`FAIL` per file (it refuses the production ref). The manual version:
 
 `supabase test db` needs Docker in Linux-container mode, even with `--remote`. Without Docker,
 run the same file in one rolled-back transaction (pgTAP is installed inside it and removed by

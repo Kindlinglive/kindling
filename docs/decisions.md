@@ -50,6 +50,180 @@ stayed green throughout, because none of them execute real Postgres or a real cl
 round trip. This is the concrete case for keeping `npm run test:e2e` and the pgTAP suite in CI
 (`.github/workflows/ci.yml`) rather than treating static checks as sufficient sign-off.
 
+## Phase 2 design: E2EE content and key recovery (decided 2026-12-09, before implementation)
+
+Written before any encrypted content type shipped, as the Phase 2 brief requires.
+
+**Content encryption.** All members of a Pod already share one `crypto_box` private key
+(Phase 0). Content is **not** encrypted *to the public key* with sealed boxes: `pod_keys.public_key`
+is readable server-side, so the server could forge "encrypted" messages that every member would
+accept. Instead:
+
+- A symmetric **content key** is derived from the private key: `K = BLAKE2b-256(key = podPrivateKey,
+  message = "kindling/pod-content/v1")` (`crypto_generichash`). Only holders of the private key
+  can derive it, so the server can neither read nor forge content.
+- Every item is sealed with **XChaCha20-Poly1305** (`crypto_aead_xchacha20poly1305_ietf`) under a
+  random 24-byte nonce. The **associated data** is `kindling/v1/{podId}/{purpose}/{itemId}`, with a
+  client-generated UUID as the item id, which is also the row's primary key. The server can't move
+  a ciphertext to another Pod, another message, or another field without decryption failing.
+- Stored form: `v1.` + base64url(nonce ‖ ciphertext). Voice audio uses the same AEAD over the raw
+  bytes and is uploaded to Storage as opaque `application/octet-stream`.
+- **Encrypted:** chat text, voice audio and its metadata (duration, waveform peaks), doodle
+  strokes, and every Micro-Expedition answer, guess and story turn. **Plaintext (metadata):**
+  who sent something and when, its kind, the byte size of voice blobs, which expedition a Pod is
+  on, and session state. Expedition answers are encrypted too, beyond the brief's minimum: they are
+  as personal as chat, and the generic helper makes it cheap. Consequence: quiz agreement scores are
+  computed client-side after decryption; the server only knows who has answered.
+- Authorship is asserted by the server (`sender_id = auth.uid()`), not cryptographically signed.
+  Any member holds the shared key, so a member could craft ciphertext, but can't post as someone
+  else because the row's sender comes from their session. Per-member signing keys are a later
+  upgrade if that threat model ever matters.
+
+**Multi-device: recovery code, not a server-synced passphrase blob.** UX:
+
+1. Settings → "Your Pod key" → **Show recovery code** (behind a warning) shows the private key as
+   a 4-character-grouped Crockford base32 code with a 1-byte BLAKE2b checksum: 33 bytes, 53
+   characters. A copy button is provided. Nothing is sent anywhere.
+2. On a new device, anywhere the key is missing (Chat, Explore, Settings), a **"Restore your Pod
+   key"** card accepts the code. It is decoded, its checksum verified, then the public key is
+   re-derived (`crypto_scalarmult_base`) and **compared with `pod_keys.public_key`** before
+   saving to `localStorage`. A typo or another Pod's code is rejected, never silently stored.
+3. Inviting a third member (Trio) reuses this device's key. A device without it must restore
+   first; it can never mint a fresh keypair over the existing one.
+
+Why not the brief's "passphrase-wrapped" export: the code *is* a 256-bit secret, so wrapping it in
+a user passphrase only helps when the wrapped blob lives somewhere less trusted than the user,
+i.e. on our server. Storing it there puts an offline brute-forceable copy of every Pod key in
+Postgres, protected only by human-chosen passphrases and Argon2id. That also needs the
+`libsodium-wrappers-sumo` build, roughly 2× the bundle. The recovery code gives the same
+"restore on a new device" capability with **zero** server-side key material. A synced
+passphrase-wrapped blob stays the upgrade path if code-copying proves too much friction. This is
+a deliberate deviation from the brief, recorded here.
+
+**Media access: authenticated download, not signed URLs at all.** Voice blobs are fetched with
+`storage.from('pod-media').download(path)` under the member's own session, gated by the Storage
+RLS policy (members of that Pod only). That's stricter than the brief's "short-lived, re-signed
+on read": no bearer URL is ever minted, so there's nothing to leak or expire, and the bytes are
+ciphertext anyway. The avatar's 1-year signed URL pattern is not used anywhere in this phase.
+
+## Phase 2 design: streak, Explore, Chat, Trio (decided 2026-12-09)
+
+- **Trio streak rule: every current member must complete** (decided by the product owner,
+  2026-12-09). Same rule for Couple and Custom, so there's no special case.
+- **Trio quiz: everyone but the answerer guesses** (product owner, 2026-12-09). The answerer
+  rotates daily through members in join order. All guesses and the real answer unlock together.
+- **A "day" is each member's own local calendar date** (`profiles.timezone`). A Pod day D is
+  complete once every member has a completion with `local_date = D`. Cross-midnight example:
+  A (London) at 23:00 Mon and B (New York) at 01:00 UTC Tue, 20:00 Mon local, both complete
+  "Monday". Each member's session for "today" is the Pod's session for *their* local date, so
+  members in very different zones can briefly be on different days' sessions. That's correct:
+  their days genuinely differ.
+- **Streak logic lives in Postgres** (`SECURITY DEFINER` functions, migration 0005), not in a
+  route handler: two members completing within milliseconds must not both read-then-increment.
+  The function takes `select … for update` on the Pod's `pod_streaks` row. Time is a parameter
+  on the internal functions (`_at` variants), so pgTAP tests the cross-midnight case with fixed
+  timestamps (`supabase/tests/streak.sql`).
+- **Completion primitive**: `pod_streak_completions(pod, user, local_date, source, source_id)`.
+  `source` is a CHECK list (`'expedition'` only this phase), so a future trigger (for example a
+  meaningful chat exchange) is a one-line constraint change, not a new table.
+- **Increment rules** (applied when day D becomes complete): D already counted → no-op;
+  previous counted day D-1 → +1; D-2 with a Flame Shield available → +1 and the shield absorbs D-1
+  (`grace_used_on` records it, and the dashboard shows it); any other gap → restart at 1 and drop
+  any unused shield. **Shield grant:** reaching 7+ consecutive days grants one shield if none is
+  held and none was granted yet that calendar month. Max 1 held.
+- **Reading the streak** never trusts the stored counter alone: `pod_streak_status()` reports 0
+  if the last counted day is too old to continue. "Too old" is relative to the *earliest*
+  member's local today: a day isn't over until it's over for everyone.
+- **Explore**: one generic session mechanic. Every expedition type needs exactly **one
+  contribution per member per session**, kinds `response` / `answer` / `guess` / `turn` /
+  `confirm`. A member's contribution is their streak key for that day. Debates and stories are
+  **turn-based, one turn each, in rotating order**, visible live (you build on the previous
+  turn). Prompts and quizzes stay hidden until everyone has answered (RLS, not just UI). One
+  turn each rather than several rounds keeps a daily ritual doable in one sitting and keeps "your
+  key" simple. Multi-round stories are a later option.
+- **Daily assignment**: pillar = day-number mod 4 (rotating through all four), then a random
+  expedition from that pillar not used by this Pod in the last N days (`app_settings` row
+  `expedition_repeat_window_days`, default 21, not hardcoded). Falls back to the
+  least-recently-used one. Before anyone has contributed, a member may swap today's expedition
+  for one picked from the library or the Randomize Dice.
+- **Chat delivery**: Supabase Realtime `postgres_changes` (RLS-checked) with a 15s polling
+  fallback. Realtime is the spec's intent, and the fallback covers networks that block websockets.
+- **Doodles are stored as vector strokes** (normalized 0–1 points per stroke, color, width), not
+  as rendered PNGs. They're 10–50× smaller, resolution-independent (crisp on any screen), and
+  replayable, and they fit inside the message row's ciphertext, so no Storage object is needed.
+  Tradeoff: a client has to render them, which is a few lines of SVG.
+- **Doodle "home-screen" delivery: in-app only.** The spec's OS home-screen widget is a
+  native-app capability no web app can provide. Delivery here: a prominent "New doodle from …"
+  card on the Dashboard until it's seen, plus a full-width doodle card in the Chat feed. Revisit
+  with a native shell or push notifications (Phase 3).
+- **Limits** (enforced in Postgres; the bucket limit is enforced by Storage): text ≤ 4,000
+  characters; doodle ≤ 150 KB ciphertext; voice ≤ 60 s and ≤ 1.5 MB per note (bucket hard cap
+  2 MB per object), ≤ 30 voice notes per member per hour, ≤ 200 MB of media per Pod; ≤ 60
+  messages per member per minute overall. Uploads to `pod-media` are checked by the Storage
+  insert policy itself, so a client calling Storage directly can't bypass them.
+- **Dissolve now deletes `pod-media/{pod_id}/`** through the Storage API before deleting rows,
+  closing the gap recorded in the backup-retention section.
+
+## Phase 2 implementation notes (2026-12-09)
+
+What changed or was added while building the design above, in order of how much it matters.
+
+**The Pod public key is now write-once (migration 0008).** `set_pod_public_key` used to
+upsert, and onboarding generated a fresh keypair every time the handshake step mounted. Once
+content is encrypted, either one orphans every message, and the upsert also let any single
+member silently move the Pod onto a key the others never got. Now: the same key again is a
+no-op, a different one raises `key_already_set`. Onboarding and the new Settings invite share
+`lib/hooks/use-invite-link.ts`, which reuses this device's key and refuses to invite if the
+device's key doesn't match the Pod's (it shows the restore card instead). pgTAP:
+`supabase/tests/pod_keys.sql`.
+
+**Bug: invitees who signed up through an invite link never received the Pod key.** The key
+rides in the URL fragment (`#k=`), and the join page read `location.hash` only when the user
+pressed Accept. A new invitee goes `/join/{token}#k=…` → `/sign-up?next=/join/{token}` →
+back to `/join/{token}`, **without the fragment**. So they joined with no key. Fixed: the join
+page copies the key into this tab's `sessionStorage` on first load and removes the fragment
+from the address bar. Found by the Trio e2e test. Every e2e join now asserts the device holds
+a key.
+
+**Trio onboarding: move on after the second member.** `resolveOnboardingStep` already let a
+Trio through once two members were in. The third member is invited from Settings → "Invite
+another member", shown while seats are open. That link carries the *same* Pod key (asserted in
+e2e). Expeditions need ≥2 members; the streak needs every current member.
+
+**Session progress without leaking content (migration 0009).** RLS hides other members'
+contributions until the reveal, which also hid *who* had already gone. The new
+`expedition_session_meta(session)` returns only the contributor ids and the turn order. It is
+members-only and comes from the same `_rotated_members()` the submit RPC enforces, so the
+client never recomputes turn order. pgTAP: `supabase/tests/explore.sql`.
+
+**Voice blobs are binary in Storage, not base64.** `encryptBlob`/`decryptBlob` store
+`nonce || ciphertext` raw, and the text fields keep the `v1.` + base64url envelope. Same AD
+binding, with `purpose = chat:voice-blob` and the message id.
+
+**Dissolve deletes media, then keys.** The route checks membership (`is_pod_member`) first. It
+then empties `pod-media/{pod}/` *before* the dissolve RPC, because afterwards the Storage
+delete policy no longer recognises the caller as a member. After success the dissolving device
+forgets the Pod key. Every other member's device forgets all Pod keys the next time it finds
+it has no Pod (only on a settled answer, so a stale cache right after joining can't wipe a
+fresh key). The server never held a private key, so any surviving ciphertext copies (host
+logs, DR snapshots) are unreadable once members' devices forget it. That is the "per-Pod key
+destruction" option from the backup-retention entry, reached without extra machinery.
+e2e: the Trio test dissolves and checks that Storage is empty for that Pod.
+
+**Grace-day e2e needs direct SQL.** "Yesterday was missed" can't be produced through the app.
+`e2e/helpers.ts → runSql` runs setup SQL through `supabase db query`, but only when
+`E2E_DB_TARGET` is set (`local` in CI, a staging ref by hand). It refuses the production ref.
+Without it, the grace step records an annotation instead of failing.
+
+**API error codes.** The SQL exception name is now the API error code (`not_your_turn`,
+`session_not_today`, `rate_limited`, …), with 409 for state conflicts, 400 for bad input and
+429 for limits. Storage RLS rejections on upload (quota, or 30 voice notes/hour) map to a
+friendly "limit reached" message client-side.
+
+**Sign-up budget in e2e.** The app allows 10 sign-ups per IP per hour. The suite now uses 7
+(smoke 2, streak 2, Trio 3), which is why the streak cases share one Pod. Re-running within the
+hour needs `delete from public.auth_rate_limits` on staging (never production).
+
 ## Bugs only found by running against hosted staging (2026-12-08)
 
 The hardening pass ran the Playwright suite against the real Vercel staging deployment. That

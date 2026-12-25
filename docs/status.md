@@ -1,112 +1,92 @@
 # Kindling — Status
 
-Last updated: 2026-12-08, end of the Phase 1 Hardening & Launch Readiness pass. Covers what's
-implemented, what's deployed and verified on real staging/production infrastructure, what's
-still open, and what each open item needs. See `/docs/decisions.md` for the *why* behind every
-non-obvious call, and `/docs/setup.md` for how to run or deploy any of this yourself.
+Last updated: 2026-12-09, end of **Phase 2: Streak, Explore & Chat Media**. Covers what's
+implemented, what's verified and where, what's open, and what each open item needs. The *why*
+behind every non-obvious call is in `/docs/decisions.md`; how to run or deploy any of this is
+in `/docs/setup.md`.
 
 ## Deployed URLs
 
-| Environment | URL | Supabase project |
-| --- | --- | --- |
-| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection (log into Vercel, or use the automation bypass, see setup.md) | `kindling-staging` · `mwamgupwfwbuuswkvvxq` |
-| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` |
+| Environment | URL | Supabase project | Migrations |
+| --- | --- | --- | --- |
+| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0009** (Phase 2 live here) |
+| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | 0001–0004, **Phase 2 not released yet** (see §4) |
 
-Both projects are in Supabase org "Kindling", region eu-central-1, Free plan, with all four
-migrations applied (`supabase migration list --remote` shows 0001–0004 on each). Vercel
-project `kindling` is in team `kindling6`, with functions in `fra1`. The original dev project
-(`fgqetqbrhhndmjwecgkr`) is now **personal scratch only, and paused**. See setup.md.
+Both projects: Supabase org "Kindling", eu-central-1, Free plan. Vercel project `kindling`
+in team `kindling6`, functions in `fra1`. The dev project (`fgqetqbrhhndmjwecgkr`) is
+personal scratch and paused.
 
 ---
 
 ## 1. What's implemented
 
-### Frontend (Next.js 16 App Router, TypeScript, Tailwind, shadcn/ui)
+### Phase 2 (this pass)
 
-| Area | Files | Notes |
+| Area | Where | Notes |
 | --- | --- | --- |
-| Marketing landing page | `app/(marketing)/page.tsx`, `components/marketing/*` | SSR, hero + four Micro-Expedition pillars |
-| Privacy policy (draft) | `app/(marketing)/privacy/page.tsx` | **New.** Marked as a draft pending legal review. States the actual retention behavior (see §6) |
-| Auth screens | `app/(auth)/{sign-up,sign-in,forgot-password,reset-password}/page.tsx` | Email/password + Google/Apple OAuth buttons. Submit buttons stay disabled until hydrated; `?next=` sanitized |
-| Auth callback | `app/auth/callback/route.ts` | Every emailed/OAuth link lands here: exchanges the code, handles failure, forwards a safe `next` |
-| Onboarding wizard | `app/(app)/onboarding/page.tsx`, `components/onboarding/*` | 4 steps; resumable, derives current step from server state (`lib/onboarding.ts`) |
-| Dashboard | `app/(app)/(shell)/dashboard/page.tsx`, `components/dashboard/*` | Partner presence card (array-based), streak card |
-| Settings | `app/(app)/(shell)/settings/page.tsx` | Profile, anniversary, roster, theme, Dissolve Pod. The dialog now states retention honestly and links to `/privacy` |
-| Explore / Chat | `app/(app)/(shell)/{explore,chat}/page.tsx` | "Coming soon" stubs |
+| **E2EE content + key recovery** | `lib/e2ee.ts`, `lib/pod-key.ts`, `components/pod-key/*` | XChaCha20-Poly1305 under a key derived from the Pod key. Every ciphertext is bound to Pod, field and row (AD). The recovery code (53 chars, checksummed) is in Settings → "Your Pod key" behind a warning. Restore works by recovery code or invite link, and is verified against the Pod's public key before anything is stored. Every encrypted screen sits behind `PodKeyGate`. Shipped before any encrypted content, as required |
+| **Write-once Pod key** | migration 0008, `lib/hooks/use-invite-link.ts` | Onboarding no longer regenerates/overwrites the key. The server refuses a different key |
+| **Dual-key streak** | migration 0005, `components/dashboard/streak-card.tsx`, `lib/streak.ts` | A day counts when **every** member completes it on **their own local date**. Flame Shield: earned at 7 days (max one, once a month), covers one missed day, shown in the card ("ready" / "covered Tuesday…"). Tiers: Ember 1–6, Steady Flame 7–29, The Hearth 30–99, Cosmic Flame 100+. Per-member "today's keys" chips |
+| **Explore** | migrations 0006 + 0009, `app/api/explore/*`, `components/explore/*` | `micro_expeditions` with 20 seeded expeditions, 5 per pillar. One generic session mechanic over 4 types: prompt, quiz (one answers, the others guess, tally), debate/story (live, turn-based), skill challenge (steps, then confirm). Daily assignment rotates pillars with a 21-day repeat window. Today's Expedition can be swapped before anyone starts. Library: search, a carousel per pillar, Randomize Dice. Each contribution is that member's streak key |
+| **Chat** | migration 0007, `app/api/chat/*`, `components/chat/*`, `lib/hooks/chat.ts` | Encrypted text over Supabase Realtime, with 15 s polling as a fallback. **Voice notes** (≤60 s): encrypted client-side, uploaded to the private `pod-media` bucket, fetched with the member's own session (**no signed URLs**), glowing animated waveform from peaks computed on the sender's device. **Doodles**: vector sketchpad, encrypted in the row, rendered as SVG. **Activity cards** appear when an Expedition completes and expand to the revealed answers |
+| **Doodle delivery** | `components/dashboard/today-cards.tsx` | "New doodle from …" card on the Dashboard, plus an unread-messages card. A home-screen widget isn't possible from a web app, see decisions.md |
+| **Limits** | migration 0007 | Text ≤4,000 chars; doodle ≤150 KB ciphertext; voice ≤1.5 MB (bucket hard cap 2 MB); ≤30 voice notes per member per hour; ≤200 MB of media per Pod; ≤60 messages per member per minute |
+| **Trio** | Settings → "Invite another member", `e2e/trio.spec.ts` | Onboarding moves on after the second member; the third is invited from Settings with the *same* Pod key. Streak needs all three; quiz: one answers, both others guess |
+| **Dissolve** | `app/api/pods/[id]/dissolve/route.ts` | Membership checked first, then Pod media deleted from Storage, then rows. Devices then forget the Pod key |
+| Dashboard | `app/(app)/(shell)/dashboard/page.tsx` | Streak card, today's Expedition CTA, chat/doodle nudge, presence |
 
-### Backend, database, E2EE
+### From earlier phases (unchanged)
 
-Unchanged in shape from the foundation build: route handlers in `app/api/` via
-`lib/api/route-helpers.ts` + Zod schemas in `lib/schemas/`; four migrations in
-`supabase/migrations/`; `SECURITY DEFINER` functions for every mutation; per-Pod `crypto_box`
-keypair in `lib/crypto.ts`. `lib/supabase/database.types.ts` is now **generated from
-staging's real schema**; the hand-authored version is gone.
+Marketing page, privacy draft, auth (email/password, Google/Apple buttons shown only when the
+provider is enabled), auth callback, resumable onboarding, Settings, Dissolve. Route handlers
+in `app/api/` use the caller's own session, plus `SECURITY DEFINER` RPCs for every mutation.
+Types are generated from staging (`lib/supabase/database.types.ts`).
 
 ### Tests & CI
 
-- `test/*.test.ts` (Vitest, **22 tests**): schemas, onboarding steps, time, mocked Pod-isolation
-  route tests, and new `safe-next.test.ts` (open-redirect guard).
-- `e2e/onboarding-join-dashboard.spec.ts` (Playwright, two browser contexts): **extended to the
-  full critical path**: sign-up → onboarding → invite → join → both dashboards → Settings
-  roster → Dissolve (with the new retention copy) → partner bounced to onboarding.
-- `e2e/oauth-redirect.spec.ts` (**new**, 4 tests): Google/Apple buttons reach Supabase
-  `/authorize` with the right provider and a `redirect_to` of `/auth/callback?next=…`; the
-  callback rejects a bad code and never redirects off-site.
-- `supabase/tests/rls_default_deny.sql` (pgTAP): **fixed**. It had never actually passed (see §3).
-- `.github/workflows/ci.yml`: unchanged. Lint/typecheck/unit, plus a job that runs a local
-  Supabase stack, pgTAP, build, and Playwright.
+- **Vitest, 46 tests**: adds `e2ee.test.ts` (round trips, AD binding, wrong key/tamper,
+  binary blobs, recovery code incl. typo detection), `streak.test.ts` (tiers),
+  `audio.test.ts` (waveform peaks).
+- **pgTAP, 4 suites**: `rls_default_deny.sql` (now 11 tables, generic "every public table has
+  RLS"), `streak.sql` (20 assertions incl. the cross-midnight case and Trio), `pod_keys.sql`
+  (write-once key), `explore.sql` (no peeking before the reveal; progress metadata).
+- **Playwright, 8 tests**: `streak.spec.ts` (one key: no increment → both keys: +1 → missed
+  day with a Flame Shield: streak survives, shield spent), `trio.spec.ts` (three contexts:
+  invite/join incl. Settings invite, streak, quiz, chat text/voice/doodle, no signed URLs,
+  dissolve empties Storage), plus the existing smoke and OAuth tests.
+- CI (`.github/workflows/ci.yml`) runs the local-stack job with `E2E_DB_TARGET=local`, so the
+  grace-day step runs there too.
 
 ---
 
-## 2. What's been verified, and where
+## 2. What's been verified, and where (2026-12-09)
 
 | Check | Result | Against |
 | --- | --- | --- |
-| `npm run lint` / `typecheck` / `test` / `build` | ✅ clean, 22/22 unit tests | local, generated types from staging |
-| `npm run test:e2e`, full suite (5 tests) | ✅ 5/5 | **live staging URL** (`PLAYWRIGHT_BASE_URL` + bypass secret) |
-| Critical path e2e, repeated | ✅ 2/2 and 3/3 consecutive runs | live staging |
-| Critical path e2e, locally built server | ✅ | `next build && next start` → staging Supabase |
-| pgTAP RLS suite | ✅ 3/3; negative control fails as expected; rollback leaves nothing behind | **staging Postgres** (rolled-back transaction, see setup.md) |
-| Production smoke | ✅ `/`, `/privacy`, `/sign-up`, `/sign-in` return 200 in `fra1`; privacy copy served | live production URL |
-| Production sign-up | ⚠️ sends a confirmation email (custom SMTP needed, see §4) | live production API |
-| Git history secret scan | ✅ no JWTs or `sb_` keys ever committed; only `.env.example` ever tracked | `git log -p --all` |
+| `npm run lint` / `typecheck` | ✅ clean | local |
+| `npm run test` | ✅ 46/46 | local |
+| `npm run build` | ✅ | local, and the Vercel build of every staging deploy |
+| pgTAP (`scripts/pgtap-remote.sh`) | ✅ 4/4 suites | **staging Postgres**, inside a rolled-back transaction |
+| `npm run test:e2e` | ✅ **8/8**, incl. grace-day SQL step and dissolve→Storage check | **live staging deployment** (`E2E_DB_TARGET` = staging ref) |
+| Production | ⏸ unchanged since hardening. Phase 2 not yet released | — |
 
-**"Manual" verification of the critical path was done by automation, not by hand.** No
-browser could be driven interactively this session (the Chrome extension wasn't connected).
-The extended Playwright spec covers every step a manual click-through would have, including
-Settings and Dissolve, against the real staging deployment. A human pass through staging is
-still worth doing for look and feel.
-
-**Not verified:** a green CI run on GitHub (no authenticated `gh` access, see §4) and OAuth
-with real provider credentials (see §4).
+Not verified: a green GitHub Actions run (no authenticated `gh` here) and real-device voice
+recording outside Chromium (the e2e uses Chromium's fake microphone; Safari records
+`audio/mp4`, which the recorder supports but no test covers).
 
 ---
 
-## 3. Bugs found and fixed
+## 3. Bugs found and fixed this pass
 
-### This pass (2026-12-08): found only by running against hosted infrastructure
+1. **Invitees who signed up through an invite link joined without the Pod key**: the `#k=`
+   fragment was lost on the `/sign-up` detour. Pre-existing, harmless until content was
+   encrypted. Fixed via per-tab `sessionStorage`; e2e now asserts every joiner has a key.
+2. **Onboarding regenerated and overwrote the Pod key** on every handshake visit, and the
+   server accepted any overwrite. Fixed in the client and by migration 0008.
+3. **Dissolve would have left voice notes in Storage.** It now deletes media first, and
+   checks membership before touching Storage.
 
-Full detail in decisions.md, "Bugs only found by running against hosted staging".
-
-1. **Signed-out invitees were bounced off their invite**: the join page's profile fetch 401'd,
-   and the global handler sent them to plain `/sign-in`.
-2. **The sign-up/sign-in `push` + `refresh` race** sent new partners to `/dashboard` instead of
-   their invite.
-3. **A submit before hydration** reloaded the page and dropped `?next=`.
-4. **Emailed auth links (confirmation, password reset) never exchanged their code**, and the
-   OAuth callback ignored errors.
-5. **Open redirect** via `?next=https://…` on sign-in.
-6. **The e2e URL assertions matched query strings**, which hid #1–#3.
-7. **The pgTAP suite had never passed** (`bigint` vs `integer` in test 2), so CI's
-   `supabase-and-e2e` job can't have been green before this fix.
-8. **Type drift** exposed by generating types: CHECK-constrained text columns typed as literal
-   unions, plus RPC argument nullability. Fixed with boundary Zod validation.
-
-### Foundation build (2026-09-21)
-
-RLS self-recursion on `pod_members`; migration statement ordering; Zod `.datetime()` vs
-Postgres offsets; join-before-profile foreign key; dashboard presence card showing yourself.
-See decisions.md.
+Earlier passes: see decisions.md.
 
 ---
 
@@ -114,45 +94,20 @@ See decisions.md.
 
 | Item | Status | What closes it |
 | --- | --- | --- |
-| **CI run not confirmed green** | The pgTAP fix and everything above are committed locally. `gh` is still not authenticated on this machine, so the Actions tab couldn't be checked, and before this pass the pgTAP job *couldn't* have passed (§3 #7) | Run `gh auth login` (or open the Actions tab) after pushing, and record the actual run URL here |
-| **Custom SMTP for production** | Launch blocker. Production has "Confirm email" on, and Supabase's built-in mailer only delivers to org members (rate-limited) | Pick a provider and sending domain, then configure it in Supabase → `kindling-production` → Authentication → Emails → SMTP |
-| **Google + Apple OAuth unverified end-to-end** | Code path hardened and redirect leg automated (§1). No provider apps registered | Register a Google OAuth client per environment and an Apple Services ID per environment (Developer Program, $99/yr). Redirect URI `https://<ref>.supabase.co/auth/v1/callback`. Enter the credentials under Authentication → Providers. Then sign in through staging and confirm a `profiles` row appears after the profile step |
-| **Vercel ↔ GitHub not connected** | Deploys are CLI-only; the Vercel GitHub app has no access to the `Kindlinglive` org | Install github.com/apps/vercel on the org, then `npx vercel git connect` |
-| **Leftover `kindling-local-cli` access token** | Supabase exposes token management only in the dashboard | Delete it at supabase.com/dashboard/account/tokens |
-| **DB passwords on one machine** | In gitignored `.env.supabase-db.local` | Move them into a password manager |
-| **`pod-media` not cleaned up on dissolve** | No data leaks today: nothing writes to `pod-media` yet | Must ship with the first feature that writes there (decisions.md, backup retention) |
-| **Trio/Custom Pods UI-only** | Only Couple invite/join is verified | Phase 2 |
-| **No multi-device E2EE key sync** | Deliberate scope cut | Before any encrypted content type ships |
-| **Avatar 1-year signed URLs** | Fine for avatars. **Now flagged in code** (`step-profile.tsx`, `lib/crypto.ts`) as not to be copied for E2EE content | Re-sign on read when voice notes/doodles ship |
-| **Rate limiting fails open** | Deliberate | No action |
+| **Release Phase 2 to production** | Staging only. Production needs migrations 0005–0009 (`supabase link` production → `db push` → relink staging), then `vercel deploy --prod` | Owner's go-ahead (production schema changes are one-way) |
+| **Commit / push Phase 2** | Changes are in the working tree | Commit, push, then confirm CI green |
+| **CI run not confirmed green** | `gh` not authenticated on this machine | `gh auth login` or the Actions tab, record the run URL here |
+| **Custom SMTP for production** | Launch blocker (unchanged) | Configure a provider under Authentication → Emails → SMTP |
+| **Google + Apple OAuth** | Buttons hidden until enabled (unchanged) | Register provider apps, enter credentials in the Supabase dashboard |
+| **Vercel ↔ GitHub** | CLI deploys only | Install the Vercel GitHub app on the org, `npx vercel git connect` |
+| **Leftover `kindling-local-cli` token; DB passwords on one machine** | Unchanged | Dashboard token page; password manager |
+| **Losing every device = losing the Pod's history** | By design (E2EE, no server escrow) | Explained in Settings → "Your Pod key". Revisit only with a passphrase-wrapped escrow (decisions.md) |
+| **Custom Pods (4–6)** | Code paths are member-count generic; not e2e-tested | Add a spec when Custom is productised |
+| **Avatar 1-year signed URLs** | Unchanged, avatars only (voice/doodles don't use signed URLs) | Re-sign on read when convenient |
 
 ---
 
-## 5. Explicitly out of scope (unchanged)
+## 5. Explicitly out of scope
 
-Real streak logic, the Explore library, chat, voice notes, doodles, push notifications,
-billing.
-
----
-
-## 6. Decisions made this pass
-
-All recorded in decisions.md. In short:
-
-1. **Backup retention:** the Free-tier decision stands (we have no restorable backups or PITR),
-   but the copy now says only what we can prove. The Dissolve dialog and `/privacy` disclose that
-   the hosts' own logs and disaster-recovery copies are outside our access. Move to per-Pod key
-   destruction (option b) before or with the first E2EE content type.
-2. **Staging = Vercel Preview**, deployed via CLI, aliased to `kindling-staging-app.vercel.app`,
-   kept behind Deployment Protection.
-3. **Publishable keys** (`sb_publishable_…`), scoped per environment. Functions pinned to `fra1`.
-4. **Email confirmation** off on staging, on in production (SMTP is the launch blocker).
-5. **No dev-key rotation needed**: the history scan was clean.
-
-## 7. Before starting Phase 2
-
-1. Push, then confirm a green CI run and record its URL in §4.
-2. Configure production SMTP.
-3. Register the OAuth apps and verify Google and Apple sign-in on staging, then production.
-4. Connect Vercel to GitHub.
-5. Then Phase 2: dual-key streak logic, Trio/Custom completion, Explore library.
+Monetization, push notifications, home-screen widgets (impossible on the web; doodles are
+delivered in-app instead).
