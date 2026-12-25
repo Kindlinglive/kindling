@@ -10,7 +10,7 @@ in `/docs/setup.md`.
 | Environment | URL | Supabase project | Migrations |
 | --- | --- | --- | --- |
 | **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0009** (Phase 2 live here) |
-| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | 0001–0004, **Phase 2 not released yet** (see §4) |
+| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0009** (Phase 2 released 2026-12-09) |
 
 Both projects: Supabase org "Kindling", eu-central-1, Free plan. Vercel project `kindling`
 in team `kindling6`, functions in `fra1`. The dev project (`fgqetqbrhhndmjwecgkr`) is
@@ -68,7 +68,7 @@ Types are generated from staging (`lib/supabase/database.types.ts`).
 | `npm run build` | ✅ | local, and the Vercel build of every staging deploy |
 | pgTAP (`scripts/pgtap-remote.sh`) | ✅ 4/4 suites | **staging Postgres**, inside a rolled-back transaction |
 | `npm run test:e2e` | ✅ **8/8**, incl. grace-day SQL step and dissolve→Storage check | **live staging deployment** (`E2E_DB_TARGET` = staging ref) |
-| Production | ⏸ unchanged since hardening. Phase 2 not yet released | — |
+| Production release | ✅ migrations 0005–0009 applied (dry run first), 20 expeditions present, app deployed; `/`, `/sign-up` 200 | live production |
 
 Not verified: a green GitHub Actions run (no authenticated `gh` here) and real-device voice
 recording outside Chromium (the e2e uses Chromium's fake microphone; Safari records
@@ -94,7 +94,6 @@ Earlier passes: see decisions.md.
 
 | Item | Status | What closes it |
 | --- | --- | --- |
-| **Release Phase 2 to production** | Staging only. Production needs migrations 0005–0009 (`supabase link` production → `db push` → relink staging), then `vercel deploy --prod` | Owner's go-ahead (production schema changes are one-way) |
 | **Commit / push Phase 2** | Changes are in the working tree | Commit, push, then confirm CI green |
 | **CI run not confirmed green** | `gh` not authenticated on this machine | `gh auth login` or the Actions tab, record the run URL here |
 | **Custom SMTP for production** | Launch blocker (unchanged) | Configure a provider under Authentication → Emails → SMTP |
