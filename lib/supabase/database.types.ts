@@ -369,6 +369,62 @@ export type Database = {
           },
         ]
       }
+      pod_key_requests: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          device_public_key: string
+          id: string
+          pod_id: string
+          requester_id: string
+          sealed_key: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          device_public_key: string
+          id?: string
+          pod_id: string
+          requester_id: string
+          sealed_key?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          device_public_key?: string
+          id?: string
+          pod_id?: string
+          requester_id?: string
+          sealed_key?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pod_key_requests_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pod_key_requests_pod_id_fkey"
+            columns: ["pod_id"]
+            isOneToOne: false
+            referencedRelation: "pods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pod_key_requests_requester_id_fkey"
+            columns: ["requester_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pod_keys: {
         Row: {
           created_at: string
@@ -639,6 +695,11 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      approve_pod_key_request: {
+        Args: { p_request_id: string; p_sealed_key: string }
+        Returns: undefined
+      }
+      can_reset_pod_key: { Args: Record<PropertyKey, never>; Returns: boolean }
       check_and_increment_rate_limit: {
         Args: {
           p_key: string
@@ -679,6 +740,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      delete_pod_key_request: {
+        Args: { p_request_id: string }
+        Returns: undefined
       }
       dissolve_pod: { Args: { p_pod_id: string }; Returns: undefined }
       expedition_session_meta: {
@@ -724,6 +789,10 @@ export type Database = {
       }
       is_pod_member: { Args: { p_pod_id: string }; Returns: boolean }
       mark_chat_read: { Args: Record<PropertyKey, never>; Returns: undefined }
+      pod_has_encrypted_content: {
+        Args: { p_pod_id: string }
+        Returns: boolean
+      }
       pod_max_members: { Args: { p_structure: string }; Returns: number }
       pod_media_upload_allowed: { Args: { p_pod_id: string }; Returns: boolean }
       pod_streak_status: {
@@ -746,6 +815,26 @@ export type Database = {
           user_id: string
         }[]
       }
+      request_pod_key: {
+        Args: { p_device_public_key: string }
+        Returns: {
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          device_public_key: string
+          id: string
+          pod_id: string
+          requester_id: string
+          sealed_key: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "pod_key_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      reset_pod_key: { Args: { p_public_key: string }; Returns: undefined }
       send_chat_message: {
         Args: {
           p_ciphertext: string

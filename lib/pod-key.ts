@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getLocalPodPrivateKey, storeLocalPodPrivateKey } from "@/lib/crypto";
-import { decodeRecoveryCode, derivePublicKey } from "@/lib/e2ee";
+import { decodeRecoveryCode, derivePublicKey, generateDeviceKeypair } from "@/lib/e2ee";
 
 /**
  * This device's copy of the Pod private key, checked against the Pod's
@@ -77,6 +77,11 @@ export async function restorePodKey(podId: string, publicKey: string, input: str
     privateKey = await decodeRecoveryCode(trimmed);
   }
 
+  await storeVerifiedPodKey(podId, publicKey, privateKey);
+}
+
+/** Stores a Pod private key only if it matches the Pod's public key. */
+export async function storeVerifiedPodKey(podId: string, publicKey: string, privateKey: string) {
   let derived: string;
   try {
     derived = await derivePublicKey(privateKey);
@@ -86,9 +91,39 @@ export async function restorePodKey(podId: string, publicKey: string, input: str
   if (derived !== publicKey) {
     throw new Error("That key belongs to a different Pod. Check you copied the right code.");
   }
-
   storeLocalPodPrivateKey(podId, privateKey);
   window.dispatchEvent(new Event(CHANGED_EVENT));
+}
+
+const DEVICE_KEY_PREFIX = "kindling-device-key:";
+
+/** This device's throwaway keypair for receiving the Pod key (kept across reloads). */
+export async function getOrCreateDeviceKeypair(podId: string): Promise<{ publicKey: string; privateKey: string }> {
+  const stored = window.localStorage.getItem(DEVICE_KEY_PREFIX + podId);
+  if (stored) {
+    try {
+      return JSON.parse(stored) as { publicKey: string; privateKey: string };
+    } catch {
+      /* fall through and replace it */
+    }
+  }
+  const pair = await generateDeviceKeypair();
+  window.localStorage.setItem(DEVICE_KEY_PREFIX + podId, JSON.stringify(pair));
+  return pair;
+}
+
+export function peekDeviceKeypair(podId: string): { publicKey: string; privateKey: string } | null {
+  const stored = window.localStorage.getItem(DEVICE_KEY_PREFIX + podId);
+  if (!stored) return null;
+  try {
+    return JSON.parse(stored) as { publicKey: string; privateKey: string };
+  } catch {
+    return null;
+  }
+}
+
+export function forgetDeviceKeypair(podId: string) {
+  window.localStorage.removeItem(DEVICE_KEY_PREFIX + podId);
 }
 
 export function notifyPodKeyChanged() {

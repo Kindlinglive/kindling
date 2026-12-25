@@ -31,8 +31,8 @@ export function RecoveryCodeCard({ podId, publicKey }: { podId: string; publicKe
       </CardHeader>
       <p className="text-sm text-muted-foreground">
         Chat, voice notes, doodles and Expedition answers are end-to-end encrypted. Kindling&apos;s servers
-        can&apos;t read them, so we can&apos;t recover them for you either. To use Kindling on another phone or
-        browser, enter this recovery code there.
+        can&apos;t read them. On a new phone or browser, the easiest way in is to tap &ldquo;Ask … to unlock&rdquo;
+        there and approve it here. Keep this recovery code as a backup for when none of your devices are around.
       </p>
 
       {code ? (
@@ -47,7 +47,7 @@ export function RecoveryCodeCard({ podId, publicKey }: { podId: string; publicKe
             Anyone with this code can read your Pod. Keep it somewhere private, like a password manager.
             Don&apos;t screenshot it into a shared album.
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
@@ -59,6 +59,20 @@ export function RecoveryCodeCard({ podId, publicKey }: { podId: string; publicKe
               }}
             >
               {copied ? "Copied!" : "Copy"}
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              {/* Opens the member's own mail app: the code never passes through Kindling's servers. */}
+              <a
+                href={`mailto:?subject=${encodeURIComponent("My Kindling Pod recovery code")}&body=${encodeURIComponent(
+                  `Keep this private. Anyone with it can read our Pod.
+
+${code}
+
+To use it: open Kindling on the new device, go to Chat or Explore, choose "I have a recovery code" and paste it.`
+                )}`}
+              >
+                Email it to myself
+              </a>
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={() => setCode(null)}>
               Hide

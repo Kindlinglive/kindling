@@ -124,6 +124,7 @@ export async function pinTodayExpedition(page: Page, expeditionId: string) {
 export async function answerPrompt(page: Page, text: string) {
   await page.goto("/explore");
   await expect(page.getByTestId("session-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Let's play" }).click();
   await page.getByLabel("Your answer").fill(text);
   await page.getByRole("button", { name: "Share my answer" }).click();
   await expect(page.getByText(text)).toBeVisible();

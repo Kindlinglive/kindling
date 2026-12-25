@@ -52,10 +52,11 @@ const CONFLICT_ERRORS = [
   "already_contributed",
   "not_your_turn",
   "media_missing",
+  "key_in_use",
 ] as const;
 
 /** Bad input that got past Zod (checked again in SQL). */
-const INVALID_ERRORS = ["content_required", "invalid_kind", "invalid_media_path", "invalid_public_key", "media_too_large"] as const;
+const INVALID_ERRORS = ["content_required", "invalid_kind", "invalid_media_path", "invalid_public_key", "invalid_sealed_key", "media_too_large"] as const;
 
 /**
  * Maps a Postgres error raised by our SECURITY DEFINER functions to an HTTP

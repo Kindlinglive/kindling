@@ -97,3 +97,24 @@ describe("recovery code", () => {
     await expect(decodeRecoveryCode(flipped)).rejects.toThrow(/check/i);
   });
 });
+
+describe("device key sharing", () => {
+  it("seals the Pod key to a device that alone can open it", async () => {
+    const { generateDeviceKeypair, sealPodKeyForDevice, openSealedPodKey } = await import("@/lib/e2ee");
+    const device = await generateDeviceKeypair();
+    const stranger = await generateDeviceKeypair();
+    const sealed = await sealPodKeyForDevice(keys.privateKey, device.publicKey);
+    expect(await openSealedPodKey(sealed, device)).toBe(keys.privateKey);
+    await expect(openSealedPodKey(sealed, stranger)).rejects.toThrow();
+  });
+
+  it("derives a stable six-digit verification code per device", async () => {
+    const { generateDeviceKeypair, deviceVerificationCode } = await import("@/lib/e2ee");
+    const a = await generateDeviceKeypair();
+    const b = await generateDeviceKeypair();
+    const code = await deviceVerificationCode(a.publicKey);
+    expect(code).toMatch(/^\d{3} \d{3}$/);
+    expect(await deviceVerificationCode(a.publicKey)).toBe(code);
+    expect(await deviceVerificationCode(b.publicKey)).not.toBe(code);
+  });
+});

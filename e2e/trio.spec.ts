@@ -21,6 +21,7 @@ test.use({
 async function lockInQuiz(page: Page) {
   await page.goto("/explore");
   await expect(page.getByTestId("session-panel")).toBeVisible();
+  await page.getByRole("button", { name: "Let's play" }).click();
   await page.getByRole("radio").first().click();
   await page.getByRole("button", { name: /Lock in my (answer|guess)/ }).click();
   // The last member in completes the session, which shows the result instead.
@@ -135,7 +136,8 @@ test("trio: invite, join, streak, Explore and Chat across three members", async 
       const dialog = a.page.getByRole("dialog");
       await dialog.getByPlaceholder("DISSOLVE OUR POD").fill("DISSOLVE OUR POD");
       await dialog.getByRole("button", { name: "Permanently dissolve this Pod" }).click();
-      await expect(a.page).toHaveURL((url) => url.pathname === "/");
+      // Storage cleanup + row deletion: slower under a fully parallel suite.
+      await expect(a.page).toHaveURL((url) => url.pathname === "/", { timeout: 30_000 });
 
       if (dbTarget()) {
         const rows = runSql(

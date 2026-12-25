@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/components/dashboard/nav-items";
 import { createClient } from "@/lib/supabase/client";
 import { LogOut } from "lucide-react";
+import { KeyRequestBanner } from "@/components/pod-key/key-request-banner";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -38,7 +39,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex-1">
-        <main className="mx-auto max-w-3xl px-4 py-6 pb-24 sm:px-6 md:pb-6">{children}</main>
+        <main className="mx-auto max-w-3xl px-4 py-6 pb-24 sm:px-6 md:pb-6">
+          <KeyRequestBanner />
+          {children}
+        </main>
       </div>
 
       {/* Mobile bottom tab bar -- hidden entirely at desktop widths */}

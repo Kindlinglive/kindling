@@ -164,6 +164,39 @@ ciphertext anyway. The avatar's 1-year signed URL pattern is not used anywhere i
 - **Dissolve now deletes `pod-media/{pod_id}/`** through the Storage API before deleting rows,
   closing the gap recorded in the backup-retention section.
 
+## Phase 2.1: one-tap key sharing and playable Expeditions (2026-12-09)
+
+Prompted by the first real test on production. MD joined a Phase 1 Pod through the
+invite-link sign-up bug, so MD's device had no key and Explore showed only the unlock card
+("the game is dormant"). The quiz and skill screens also felt like "just highlighting".
+
+**Key sharing between devices (migration 0010).** The owner asked whether the key could be
+emailed. Sending it from our server would mean the server holds every Pod key, which ends
+E2EE. Instead, a device without the key taps "Ask … to unlock this device". That posts only a
+throwaway X25519 public key. Any member's device that has the key shows a "Share key" banner
+and seals the Pod key to that public key (`crypto_box_seal`). The asking device opens it,
+checks it against the Pod public key, and stores it. The server relays an opaque blob. Both
+screens show the same 6-digit code, derived from the device key, so a substituted key would be
+visible. Requests expire after 24 h, and each member can make 10 per hour.
+
+**Email it to yourself** is still offered, as a `mailto:` link from Settings. It opens the
+member's own mail app, so the code never passes through Kindling.
+
+**Starting over when nobody has the key.** `reset_pod_key` replaces the public key, but only
+while the Pod has no encrypted content (`pod_has_encrypted_content`), so nothing becomes
+unreadable. After that, the request flow is the only way in. This deliberately reopens the
+write-once rule from 0008 for that narrow, lossless case.
+
+**Expeditions as games.** Each session now runs start → play → waiting → reveal:
+- start explains how it works and how long it takes;
+- quizzes use big lettered cards and a clear lock-in;
+- skill challenges go one step at a time, with optional timers (`seconds`) and an animated
+  box-breathing guide (`guide: "box-breath"`, seeded in 0010);
+- waiting names who you're waiting for, links to Chat to nudge them, and polls every 5 s;
+- reveal shows everyone's answers or the quiz score, plus "streak keys are in".
+
+e2e: `e2e/key-sharing.spec.ts` reproduces the production situation end to end.
+
 ## Phase 2 implementation notes (2026-12-09)
 
 What changed or was added while building the design above, in order of how much it matters.

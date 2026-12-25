@@ -9,8 +9,8 @@ in `/docs/setup.md`.
 
 | Environment | URL | Supabase project | Migrations |
 | --- | --- | --- | --- |
-| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0009** (Phase 2 live here) |
-| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0009** (Phase 2 released 2026-12-09) |
+| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0010** |
+| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0010** (Phase 2 + 2.1 released 2026-12-09) |
 
 Both projects: Supabase org "Kindling", eu-central-1, Free plan. Vercel project `kindling`
 in team `kindling6`, functions in `fra1`. The dev project (`fgqetqbrhhndmjwecgkr`) is
@@ -35,6 +35,15 @@ personal scratch and paused.
 | **Dissolve** | `app/api/pods/[id]/dissolve/route.ts` | Membership checked first, then Pod media deleted from Storage, then rows. Devices then forget the Pod key |
 | Dashboard | `app/(app)/(shell)/dashboard/page.tsx` | Streak card, today's Expedition CTA, chat/doodle nudge, presence |
 
+### Phase 2.1 (same day, after the first production test)
+
+- **One-tap key sharing**: a device without the key taps "Ask … to unlock", and a member taps
+  "Share key" on the banner. The key is sealed to that device; the server can't read it. Plus
+  "Email it to myself" (via your own mail app) and "Start a new key" while nothing is encrypted
+  yet. Migration 0010; see decisions.md "Phase 2.1".
+- **Expeditions play as games**: start → play → waiting → reveal, lettered quiz cards, step-by-step
+  skills with timers, an animated box-breathing guide, and a 5 s refresh while waiting.
+
 ### From earlier phases (unchanged)
 
 Marketing page, privacy draft, auth (email/password, Google/Apple buttons shown only when the
@@ -50,7 +59,7 @@ Types are generated from staging (`lib/supabase/database.types.ts`).
 - **pgTAP, 4 suites**: `rls_default_deny.sql` (now 11 tables, generic "every public table has
   RLS"), `streak.sql` (20 assertions incl. the cross-midnight case and Trio), `pod_keys.sql`
   (write-once key), `explore.sql` (no peeking before the reveal; progress metadata).
-- **Playwright, 8 tests**: `streak.spec.ts` (one key: no increment → both keys: +1 → missed
+- **Playwright, 9 tests** (adds `key-sharing.spec.ts`): `streak.spec.ts` (one key: no increment → both keys: +1 → missed
   day with a Flame Shield: streak survives, shield spent), `trio.spec.ts` (three contexts:
   invite/join incl. Settings invite, streak, quiz, chat text/voice/doodle, no signed URLs,
   dissolve empties Storage), plus the existing smoke and OAuth tests.

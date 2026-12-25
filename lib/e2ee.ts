@@ -188,3 +188,48 @@ export async function decodeRecoveryCode(code: string): Promise<string> {
   if (bytes[32] !== expected) throw new Error("That recovery code doesn't check out. Look for a typo.");
   return sodium.to_base64(key);
 }
+
+// ---------------------------------------------------------------------------
+// Device key sharing (migration 0010). A new device makes a throwaway X25519
+// keypair; a member who has the Pod key seals it to that public key with
+// crypto_box_seal. Only the new device can open it.
+// ---------------------------------------------------------------------------
+
+export async function generateDeviceKeypair(): Promise<{ publicKey: string; privateKey: string }> {
+  await ensureReady();
+  const pair = sodium.crypto_box_keypair();
+  return { publicKey: sodium.to_base64(pair.publicKey), privateKey: sodium.to_base64(pair.privateKey) };
+}
+
+export async function sealPodKeyForDevice(podPrivateKey: string, devicePublicKey: string): Promise<string> {
+  await ensureReady();
+  return sodium.to_base64(
+    sodium.crypto_box_seal(sodium.from_base64(podPrivateKey), sodium.from_base64(devicePublicKey))
+  );
+}
+
+export async function openSealedPodKey(
+  sealed: string,
+  device: { publicKey: string; privateKey: string }
+): Promise<string> {
+  await ensureReady();
+  return sodium.to_base64(
+    sodium.crypto_box_seal_open(
+      sodium.from_base64(sealed),
+      sodium.from_base64(device.publicKey),
+      sodium.from_base64(device.privateKey)
+    )
+  );
+}
+
+/**
+ * Six digits both screens show for a key request. If the server swapped in
+ * its own device key, the approver would see a different code.
+ */
+export async function deviceVerificationCode(devicePublicKey: string): Promise<string> {
+  await ensureReady();
+  const h = sodium.crypto_generichash(8, utf8(`kindling/device-code/v1/${devicePublicKey}`), null);
+  const n = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0;
+  const digits = String(n % 1_000_000).padStart(6, "0");
+  return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+}

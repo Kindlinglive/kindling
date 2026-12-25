@@ -23,7 +23,18 @@ export const debateContentSchema = z.object({
   turnHint: z.string(),
 });
 export const skillContentSchema = z.object({
-  steps: z.array(z.object({ title: z.string(), body: z.string() })).min(1),
+  steps: z
+    .array(
+      z.object({
+        title: z.string(),
+        body: z.string(),
+        /** Optional timer for this step. */
+        seconds: z.number().int().positive().max(1800).optional(),
+        /** Optional visual guide ("box-breath": animated breathing square). */
+        guide: z.enum(["box-breath"]).optional(),
+      })
+    )
+    .min(1),
   doneLabel: z.string(),
 });
 

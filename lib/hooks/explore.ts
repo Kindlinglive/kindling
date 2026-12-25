@@ -9,7 +9,7 @@ import { decryptJson, encryptJson } from "@/lib/e2ee";
 export const TODAY_KEY = ["explore", "today"] as const;
 
 /**
- * Today's session. Polls every 15s while it's under way so the other
+ * Today's session. Polls every 5s while it's under way so the other
  * members' progress (and the reveal) arrives without a refresh. A Pod that
  * still has one member resolves to "incomplete" instead of throwing.
  */
@@ -26,7 +26,9 @@ export function useTodaySession() {
     },
     refetchInterval: (q) => {
       const d = q.state.data;
-      return d && d !== "incomplete" && d.session.state === "completed" ? false : 15_000;
+      if (!d || d === "incomplete") return 15_000;
+      // Snappy while someone is mid-game, so the reveal lands within seconds.
+      return d.session.state === "completed" ? false : 5_000;
     },
   });
 }
