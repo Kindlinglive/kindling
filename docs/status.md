@@ -112,7 +112,7 @@ Earlier passes: see decisions.md.
 
 | Item | Status | What closes it |
 | --- | --- | --- |
-| **Free-plan auto-pause** | Both projects paused once (found and restored 2026-12-25) | Upgrade Supabase to Pro, or keep some weekly activity |
+| **Free-plan auto-pause** | Handled: daily Vercel Schedule `supabase-keepalive` (03:00 UTC) pings production and staging (`app/api/keepalive/route.ts`) | Check its runs in Vercel → Observability → Schedules; Supabase Pro would make it unnecessary |
 | **Vercel ↔ GitHub** | Commits are on GitHub but the Vercel project has no Git link, so pushes do not deploy | Vercel → kindling → Settings → Git → connect `Kindlinglive/kindling` |
 | **CI run not confirmed green** | `gh` not authenticated on this machine | `gh auth login` or the Actions tab, record the run URL here |
 | **Custom SMTP for production** | Launch blocker (unchanged) | Configure a provider under Authentication → Emails → SMTP |

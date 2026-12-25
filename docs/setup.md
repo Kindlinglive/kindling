@@ -240,3 +240,13 @@ npx supabase db query --remote=mwamgupwfwbuuswkvvxq -f /tmp/pgtap.sql
 
 `finish(true)` raises an error if any assertion fails, so the command succeeding means every
 assertion passed. Staging only.
+
+## Keeping the Free-plan Supabase projects awake
+
+Supabase Free pauses a project after about a week without activity. The private Vercel
+Schedule `supabase-keepalive` (`vercel.json`, handler `app/api/keepalive/route.ts`) runs daily
+at 03:00 UTC in production and makes one small read against production and, through
+`KEEPALIVE_STAGING_SUPABASE_URL` / `KEEPALIVE_STAGING_SUPABASE_ANON_KEY` (production env,
+public anon key), staging. Run it by hand with `npx vercel schedules invoke supabase-keepalive
+--scope kindling6`; see runs with `npx vercel schedules executions list supabase-keepalive
+--scope kindling6`. If a project is paused anyway, restore it in the dashboard.
