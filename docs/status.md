@@ -9,8 +9,8 @@ in `/docs/setup.md`.
 
 | Environment | URL | Supabase project | Migrations |
 | --- | --- | --- | --- |
-| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0010** (0011 written, not yet applied: projects paused) |
-| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0010** (Phase 2 + 2.1 released 2026-12-09; 0011 pending) |
+| **Staging** (Vercel Preview) | <https://kindling-staging-app.vercel.app>, behind Vercel Deployment Protection | `kindling-staging` · `mwamgupwfwbuuswkvvxq` | **0001–0011** |
+| **Production** (Vercel Production) | <https://kindling-one-dun.vercel.app> | `kindling-production` · `qnjxuudteihckureqbte` | **0001–0011** (Phase 2.2 released 2026-12-25) |
 
 Both projects: Supabase org "Kindling", eu-central-1, Free plan. Vercel project `kindling`
 in team `kindling6`, functions in `fra1`. The dev project (`fgqetqbrhhndmjwecgkr`) is
@@ -112,12 +112,11 @@ Earlier passes: see decisions.md.
 
 | Item | Status | What closes it |
 | --- | --- | --- |
-| **Supabase projects paused** | Free plan paused staging and production after a week idle (found 2026-12-25) | Restore both in the dashboard, apply 0011 (staging, test, then production), redeploy. Upgrade to Pro to stop auto-pausing |
-| **Push to GitHub** | Phase 2, 2.1 and 2.2 commits are local only | Push `main`, then confirm CI green |
+| **Free-plan auto-pause** | Both projects paused once (found and restored 2026-12-25) | Upgrade Supabase to Pro, or keep some weekly activity |
+| **Vercel ↔ GitHub** | Commits are on GitHub but the Vercel project has no Git link, so pushes do not deploy | Vercel → kindling → Settings → Git → connect `Kindlinglive/kindling` |
 | **CI run not confirmed green** | `gh` not authenticated on this machine | `gh auth login` or the Actions tab, record the run URL here |
 | **Custom SMTP for production** | Launch blocker (unchanged) | Configure a provider under Authentication → Emails → SMTP |
 | **Google + Apple OAuth** | Buttons hidden until enabled (unchanged) | Register provider apps, enter credentials in the Supabase dashboard |
-| **Vercel ↔ GitHub** | CLI deploys only | Install the Vercel GitHub app on the org, `npx vercel git connect` |
 | **Leftover `kindling-local-cli` token; DB passwords on one machine** | Unchanged | Dashboard token page; password manager |
 | **Losing every device = losing the Pod's history** | By design (E2EE, no server escrow) | Explained in Settings → "Your Pod key". Revisit only with a passphrase-wrapped escrow (decisions.md) |
 | **Custom Pods (4–6)** | Productised; cap covered by pgTAP | A 4-browser e2e if Custom gets its own features |
