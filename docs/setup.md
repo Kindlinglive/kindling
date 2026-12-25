@@ -164,8 +164,8 @@ npx supabase db push --remote
 ```
 
 `db push` asks for each project's database password (or reads `SUPABASE_DB_PASSWORD`). The
-passwords live in the gitignored `.env.supabase-db.local` on the machine that created the
-projects; move them into a password manager. **Relink to staging afterwards** so a stray
+passwords are kept in the owner's Google Password Manager (entries "supabase.com/staging-db" and
+"supabase.com/production-db"). Lost? Reset one under Database → Settings in the dashboard. **Relink to staging afterwards** so a stray
 `db push` never hits production by default.
 
 Regenerate types from staging after any migration:

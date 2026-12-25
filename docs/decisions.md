@@ -340,8 +340,8 @@ still to be confirmed: no authenticated `gh` access this session (see status.md)
   key was ever stored anywhere. The leftover `kindling-local-cli` access token still needs
   deleting by hand: Supabase exposes access-token management only in the dashboard.
 - **Database passwords** were generated (`openssl rand`) and stored only in the gitignored
-  `.env.supabase-db.local` on the machine that created the projects, to be moved into a
-  password manager.
+  `.env.supabase-db.local` on the machine that created the projects; moved to the owner's
+  Google Password Manager on 2026-12-26.
 - **Playwright timeouts raised** (test 90s, expect 15s). The extended critical path, now
   through Settings and Dissolve, takes about 45s against hosted infrastructure.
 
